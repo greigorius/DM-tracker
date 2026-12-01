@@ -309,11 +309,12 @@ export async function updateRecord(db, id, body) {
     if (field === 'tbcBy') (Array.isArray(value) ? value : [value]).forEach(x => noHidden(x, field));
     if (spec[1] === 'title' && !String(value ?? '').trim()) throw bad('The description can\'t be empty');
     if (db === 'actions' && field === 'type' && !['Action', 'Note'].includes(value)) throw bad('Type must be Action or Note');
-    if (db === 'todo' && field === 'status' && value && !['Not Started', 'In Progress', 'Blocked', 'Done'].includes(value)) throw bad(`Unknown status ${value}`);
+    if (db === 'todo' && field === 'status' && value && !['Not Started', 'In Progress', 'Blocked', 'Done', 'Not Required'].includes(value)) throw bad(`Unknown status ${value}`);
+    if (db === 'actions' && field === 'chaseStatus' && value && !['Not issued', 'Open', 'Chasing', 'Response in', 'Not Required'].includes(value)) throw bad(`Unknown chase status ${value}`);
     if (db === 'team' && field === 'email' && value && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value).trim())) throw bad('That email address doesn’t look right');
     props[spec[0]] = toProp(spec[1], value);
   }
-  if (db === 'todo' && 'status' in set && mirrorTaskDone()) props['Task Done'] = { checkbox: set.status === 'Done' };
+  if (db === 'todo' && 'status' in set && mirrorTaskDone()) props['Task Done'] = { checkbox: set.status === 'Done' || set.status === 'Not Required' };
   const prev = (await snapshotRows(db))?.find(r => r.id === id) || null;
   if (db === 'actions' && 'done' in set) props['Closed On'] = date(set.done ? londonToday() : null);
   if (db === 'actions') {
@@ -323,7 +324,7 @@ export async function updateRecord(db, id, body) {
     if ('due' in set) lines.push(`due moved${set.due ? ` (next ${set.due})` : ' (cleared)'}`);
     if ('bic' in set && set.bic !== prev?.bic) lines.push(`ball in court → ${set.bic || 'none'}`);
     if ('chaseStatus' in set && set.chaseStatus !== prev?.chaseStatus) lines.push(`status → ${set.chaseStatus || 'none'}`);
-    if ('done' in set && !!set.done !== !!prev?.done) lines.push(set.done ? 'closed' : 'reopened');
+    if ('done' in set && !!set.done !== !!prev?.done) lines.push(set.done ? (set.chaseStatus === 'Not Required' ? 'not required' : 'closed') : 'reopened');
     if ('companyId' in set && set.companyId !== prev?.companyIds?.[0]) lines.push('company changed');
     if (lines.length) props['Response Log'] = { rich_text: text([`${londonToday()} — ${lines.join('; ')}`, prev?.log].filter(Boolean).join('\n')) };
   }
@@ -334,7 +335,9 @@ export async function updateRecord(db, id, body) {
   const events = db === 'tasks' ? eventsForItemChange(prev, row, 'Triage') : [];
   await logEvents(store, events);
   const released = db === 'actions' && set.done === true && row.forTaskIds?.length ? await releaseTasks(row) : [];
-  return { row, events, released };
+  // A to-do set to Not Required can close the chase actions waiting on it (closeChase: true).
+  const closedActions = db === 'todo' && set.status === 'Not Required' && body?.closeChase ? await closeChaseActions(id) : [];
+  return { row, events, released, closedActions };
 }
 
 // POST /api/records/:db/:id/trash | /restore — Notion Trash keeps pages 30 days.
@@ -460,6 +463,25 @@ export async function taskToAction(id, body = {}) {
 
 // When a chase action closes: any To Do it was holding up goes back to
 // Not Started, unless it's no longer Blocked or another open chase still holds it.
+// Open actions holding up a To Do (A&I "For Task") → Not Required, closed, logged.
+async function closeChaseActions(taskId) {
+  const out = [];
+  const open = (await snapshotRows('actions') || []).filter(a => !a.archived && !a.done && (a.forTaskIds || []).includes(taskId));
+  for (const a of open) {
+    try {
+      const line = `${londonToday()} — not required (task not required)`;
+      const page = await updatePage('actions', a.id, { properties: {
+        'Chase Status': sel('Not Required'), Checked: { checkbox: true }, 'Closed On': date(londonToday()),
+        'Response Log': { rich_text: text(a.log ? `${line}\n${a.log}` : line) },
+      } });
+      const row = mapPage('actions', page);
+      await patchSnapshot('actions', row);
+      out.push(row);
+    } catch (err) { console.error('[hub] close chase action', a.id, err.message); }
+  }
+  return out;
+}
+
 async function releaseTasks(action) {
   const out = [];
   for (const tid of action.forTaskIds || []) {

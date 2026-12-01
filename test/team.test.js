@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDtEmail, teamIssues, teamErrorCount, todoStatus, weekCommencing, groupByItem } from '../hub-core/team.js';
+import { buildDtEmail, teamIssues, teamErrorCount, todoStatus, weekCommencing, groupByItem, isOpenTodo, isClosedTodoStatus } from '../hub-core/team.js';
+import { actionStatusSet } from '../src/pages/actions/model.js';
 import { mappers } from '../hub-core/mappers.js';
 
 const today = '2026-11-02'; // Monday
@@ -31,37 +32,69 @@ test('week commencing is the Monday', () => {
   assert.equal(weekCommencing('2026-11-05'), '2026-11-02');
 });
 
-test('email scope: overdue + next 14 days, open only, this DT only', () => {
+test('email: all open to-dos and the DT\'s open actions, no date window', () => {
   const todos = [
     t('late', { end: '2026-10-20', hours: 2 }),
     t('soon', { end: '2026-11-10', status: 'In Progress', itemIds: ['i2'] }),
-    t('edge', { end: '2026-11-16', hours: 1.5 }),
-    t('later', { end: '2026-11-17' }),
-    t('done', { end: '2026-11-03', status: 'Done' }),
+    t('later', { end: '2027-02-01', hours: 1.5 }),
     t('undated', {}),
+    t('done', { end: '2026-11-03', status: 'Done' }),
+    t('dropped', { end: '2026-11-03', status: 'Not Required' }),
     t('other', { end: '2026-11-03', personIds: ['dt2'] }),
   ];
-  const e = buildDtEmail({ dt, todos, itemsById: items, projectsById: projects, today });
-  assert.equal(e.meta.openCount, 3);
+  const a = (id, o) => ({ id, title: id, type: 'Action', bic: 'DT', personIds: ['dt1'], itemIds: ['i1'], chaseStatus: 'Open', ...o });
+  const actions = [
+    a('act-mine', { due: '2026-11-05', blocks: true, nextAction: 'Send to SL' }),
+    a('act-closed', { done: true }),
+    a('act-nr', { done: true, chaseStatus: 'Not Required' }),
+    a('act-moved', { taskIds: ['x'] }),
+    a('act-note', { type: 'Note' }),
+    a('act-dm', { bic: 'DM' }),
+    a('act-theirs', { personIds: ['dt2'] }),
+  ];
+  const e = buildDtEmail({ dt, todos, actions, itemsById: items, projectsById: projects, today });
+  assert.equal(e.meta.taskCount, 4);
+  assert.equal(e.meta.actionCount, 1);
   assert.equal(e.meta.overdueCount, 1);
+  assert.equal(e.meta.dueSoonCount, 2); // soon + act-mine
   assert.equal(e.meta.estHours, 3.5);
-  assert.equal(e.meta.windowEnd, '2026-11-16');
-  assert.equal(e.undated, 1);
-  assert.equal(e.subject, 'Your to-dos — w/c 2 Nov 2026');
+  assert.equal(e.subject, 'Your tasks & actions — w/c 2 Nov 2026');
   assert.match(e.html, /Hi Jordan/);
-  assert.ok(e.html.indexOf('Suffix 200') < e.html.indexOf('Suffix 110'), 'item with the earliest end date first');
-  assert.doesNotMatch(e.html, /later|>done</);
+  assert.match(e.html, /later/);
+  assert.match(e.html, /undated/);
+  assert.match(e.html, /act-mine/);
+  assert.match(e.html, /Next: Send to SL/);
+  assert.match(e.html, /Needs attention/);
+  assert.match(e.html, /contact DM – Greig/);
+  assert.doesNotMatch(e.html, /notion\.so|notion\.com/);
+  assert.doesNotMatch(e.html, />done<|dropped|act-closed|act-nr|act-moved|act-note|act-dm|act-theirs/);
+  assert.ok(e.html.indexOf('Suffix 200') < e.html.lastIndexOf('Suffix 110'), 'item with the earliest date first');
+  assert.match(e.text, /\[Action\] act-mine/);
 });
 
 test('no hours anywhere → no hours total', () => {
   const e = buildDtEmail({ dt, todos: [t('a', { end: '2026-11-04' })], itemsById: items, projectsById: projects, today });
   assert.equal(e.meta.estHours, null);
-  assert.doesNotMatch(e.html, /est\. hrs<\/strong>|<strong>\d+<\/strong> est/);
+  assert.doesNotMatch(e.html, /est\. hrs/);
 });
 
-test('nothing in scope → empty', () => {
-  const e = buildDtEmail({ dt, todos: [t('a', { end: '2027-01-01' })], itemsById: items, projectsById: projects, today });
-  assert.equal(e.empty, true);
+test('nothing open → empty; a far-off date still counts', () => {
+  assert.equal(buildDtEmail({ dt, todos: [t('a', { status: 'Done' })], itemsById: items, projectsById: projects, today }).empty, true);
+  assert.equal(buildDtEmail({ dt, todos: [t('a', { end: '2027-01-01' })], itemsById: items, projectsById: projects, today }).empty, undefined);
+});
+
+test('Not Required closes a to-do like Done', () => {
+  assert.equal(isOpenTodo({ status: 'Not Required' }), false);
+  assert.equal(isOpenTodo({ status: 'Blocked' }), true);
+  assert.equal(isClosedTodoStatus('Not Required'), true);
+  const page = { id: 'x', properties: { 'Status': { type: 'select', select: { name: 'Not Required' } }, 'Task Done': { type: 'checkbox', checkbox: false } } };
+  assert.equal(mappers.todo(page).done, true);
+});
+
+test('actionStatusSet: Not Required closes, reopening goes back to Open', () => {
+  assert.deepEqual(actionStatusSet('Not Required', false), { chaseStatus: 'Not Required', done: true });
+  assert.deepEqual(actionStatusSet('Closed', false), { done: true });
+  assert.deepEqual(actionStatusSet('Chasing', true), { chaseStatus: 'Chasing', done: false });
 });
 
 test('html escapes task text', () => {
@@ -81,7 +114,12 @@ test('team issues and error count', () => {
     { id: '3', status: 'Done', personIds: [], itemIds: [], end: null },
   ];
   const team = [dt, { id: 'dt2', title: 'No Mail', role: 'DT', email: null }, { id: 'x', title: 'Nobody', role: null }];
-  const i = teamIssues({ todo, team });
+  const actions = [
+    { id: 'a1', type: 'Action', bic: 'DT', personIds: [] },
+    { id: 'a2', type: 'Action', bic: 'DT', personIds: ['dt1'] },
+    { id: 'a3', type: 'Action', bic: 'DT', personIds: [], done: true },
+  ];
+  const i = teamIssues({ todo, team, actions });
   assert.equal(i.noPerson.length, 1);
   assert.equal(i.noItem.length, 1);
   assert.equal(i.noEnd.length, 1);
@@ -89,5 +127,6 @@ test('team issues and error count', () => {
   assert.equal(i.noRole.length, 1);
   assert.equal(i.noHours.length, 1);
   assert.equal(i.blockedNoLink.length, 1);
-  assert.equal(teamErrorCount(i), 4);
+  assert.equal(i.dtActionNoPerson.length, 1);
+  assert.equal(teamErrorCount(i), 5);
 });

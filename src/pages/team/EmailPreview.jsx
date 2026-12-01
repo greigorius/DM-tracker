@@ -6,9 +6,35 @@ import { X, Check, AlertTriangle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Badge, SkeletonRows, cx } from '../../components/ui/index.js';
 import { api } from '../../lib/api.js';
+import { useUpdateRecord } from '../../hooks/hub.js';
+
+// Open DT actions with no Person can't go to anyone: assign them here, then the preview rebuilds.
+function Unassigned({ rows, dts, onAssigned }) {
+  const update = useUpdateRecord('actions');
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState(null);
+  if (!rows?.length) return null;
+  return (
+    <div className="px-4 py-3 border-b border-line">
+      <p className="m-0 mb-2 text-[13px] text-danger flex gap-2"><AlertTriangle size={16} className="shrink-0 mt-0.5" /> {rows.length} DT action{rows.length === 1 ? '' : 's'} with no assignee — they go in nobody’s email.</p>
+      <ul className="m-0 p-0 list-none flex flex-col gap-2">
+        {rows.map(a => (
+          <li key={a.id} className="flex flex-col gap-1">
+            <span className="text-[13px] leading-snug">{a.title}{a.item ? <span className="font-mono text-[11px] text-muted"> · {a.item}</span> : null}</span>
+            <select aria-label={`Assign ${a.title}`} disabled={busy === a.id} defaultValue="" onChange={e => { const v = e.target.value; if (!v) return; setBusy(a.id); setErr(null); update.mutate({ id: a.id, set: { dtId: v } }, { onSuccess: () => { setBusy(null); onAssigned(); }, onError: x => { setBusy(null); setErr(x.message); } }); }} className="min-h-9 px-2 bg-ground border border-line-strong text-[13px] outline-none focus:border-accent cursor-pointer">
+              <option value="">Assign to DT…</option>
+              {dts.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </li>
+        ))}
+      </ul>
+      {err && <p className="m-0 mt-2 text-[12px] text-danger">Not saved: {err}</p>}
+    </div>
+  );
+}
 
 export function EmailPreview({ dtIds, onClose }) {
-  const { data, isPending, error } = useQuery({
+  const { data, isPending, error, refetch } = useQuery({
     queryKey: ['team-email-preview', dtIds?.join(',') || 'all'],
     queryFn: () => api('/api/team/email/preview', { method: 'POST', body: { dtIds: dtIds || undefined } }),
     staleTime: 0, gcTime: 0,
@@ -58,7 +84,7 @@ export function EmailPreview({ dtIds, onClose }) {
       <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Preview DT emails" className="bg-surface border border-line-strong w-full max-w-[1200px] h-full sm:h-[88vh] flex flex-col outline-none">
         <div className="flex items-center gap-3 px-4 min-h-14 border-b border-line">
           <h2 className="m-0 text-[16px] font-semibold">DT summary emails</h2>
-          {data?.windowEnd && <span className="font-mono text-[12px] text-muted">Overdue + due by {data.windowEnd}</span>}
+          <span className="font-mono text-[12px] text-muted">All open tasks &amp; actions per DT</span>
           <button type="button" onClick={onClose} disabled={sending} aria-label="Close" className="ml-auto min-h-11 min-w-11 inline-flex items-center justify-center bg-transparent border-0 text-muted hover:text-text cursor-pointer"><X size={18} /></button>
         </div>
 
@@ -73,7 +99,8 @@ export function EmailPreview({ dtIds, onClose }) {
                 {data.noEmail.length > 0 && (
                   <p className="m-0 px-4 py-3 border-b border-line text-[13px] text-accent flex gap-2"><AlertTriangle size={16} className="shrink-0 mt-0.5" /> No email on file for {data.noEmail.map(x => x.name).join(', ')} — add it in Triage → Team.</p>
                 )}
-                {emails.length === 0 && <p className="m-0 px-4 py-3 text-[14px] text-muted">Nobody has anything overdue or due in the next two weeks.</p>}
+                <Unassigned rows={data.unassigned} dts={data.dts || []} onAssigned={() => refetch()} />
+                {emails.length === 0 && <p className="m-0 px-4 py-3 text-[14px] text-muted">No DT has any open tasks or actions.</p>}
                 <ul className="m-0 p-0 list-none">
                   {emails.map(e => {
                     const res = results[e.dtId];
@@ -84,7 +111,7 @@ export function EmailPreview({ dtIds, onClose }) {
                         </label>
                         <button type="button" onClick={() => setActive(e.dtId)} className="flex-1 min-w-0 min-h-14 px-3 py-2 text-left bg-transparent border-0 cursor-pointer text-text">
                           <span className="block text-[14px] truncate">{e.name}</span>
-                          <span className="block font-mono text-[11px] text-muted truncate">{e.to || 'no email'} · {e.meta.openCount} open{e.meta.overdueCount ? ` · ${e.meta.overdueCount} overdue` : ''}{e.undated ? ` · ${e.undated} undated` : ''}</span>
+                          <span className="block font-mono text-[11px] text-muted truncate">{e.to || 'no email'} · {e.meta.taskCount} task{e.meta.taskCount === 1 ? '' : 's'} · {e.meta.actionCount} action{e.meta.actionCount === 1 ? '' : 's'}{e.meta.overdueCount ? ` · ${e.meta.overdueCount} overdue` : ''}</span>
                         </button>
                         <span className="pr-3">
                           {res?.pending && <Badge tone="info">Sending…</Badge>}
@@ -96,7 +123,7 @@ export function EmailPreview({ dtIds, onClose }) {
                   })}
                 </ul>
                 {data.skipped.length > 0 && (
-                  <p className="m-0 px-4 py-3 font-mono text-[11px] text-muted">Nothing in scope (skipped): {data.skipped.map(x => `${x.name}${x.undated ? ` (${x.undated} undated)` : ''}`).join(', ')}</p>
+                  <p className="m-0 px-4 py-3 font-mono text-[11px] text-muted">Nothing open (skipped): {data.skipped.map(x => x.name).join(', ')}</p>
                 )}
               </div>
               <div className="flex-1 min-h-0 flex flex-col">

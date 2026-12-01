@@ -183,7 +183,7 @@ function dropRow(qc, db, id) {
 export function useUpdateRecord(db) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, set, chase }) => api(`/api/records/${db}/${id}`, { method: 'PATCH', body: { set, chase } }),
+    mutationFn: ({ id, set, chase, closeChase }) => api(`/api/records/${db}/${id}`, { method: 'PATCH', body: { set, chase, closeChase } }),
     onMutate: async ({ id, set }) => {
       await qc.cancelQueries({ queryKey: keys.snapshot(db) });
       const prev = qc.getQueryData(keys.snapshot(db));
@@ -191,10 +191,12 @@ export function useUpdateRecord(db) {
       return { prev };
     },
     onError: (e, { id }, ctx) => { if (ctx?.prev) qc.setQueryData(keys.snapshot(db), ctx.prev); if (isGone(e)) dropRow(qc, db, id); },
-    onSuccess: ({ row, released }) => {
+    onSuccess: ({ row, released, closedActions }) => {
       qc.setQueryData(keys.snapshot(db), old => old && ({ ...old, rows: old.rows.map(r => (r.id === row.id ? row : r)) }));
       // Closing a chase action puts the To Do it held back to Not Started
       if (released?.length) qc.setQueryData(keys.snapshot('todo'), old => old && ({ ...old, rows: old.rows.map(r => released.find(x => x.id === r.id) || r) }));
+      // A to-do set to Not Required can close the chase actions waiting on it
+      if (closedActions?.length) qc.setQueryData(keys.snapshot('actions'), old => old && ({ ...old, rows: old.rows.map(r => closedActions.find(x => x.id === r.id) || r) }));
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.bootstrap }),
   });
@@ -294,7 +296,7 @@ function applyLocal(db, row, set) {
     else if (k === 'personId') r.personIds = v ? [v] : [];
     else if (k === 'companyId') r.companyIds = v ? [v] : [];
     else if (db === 'actions' && k === 'done') { r.done = v; r.closedOn = v ? new Date().toISOString().slice(0, 10) : null; }
-    else if (db === 'todo' && k === 'status') { r.status = v; r.done = v === 'Done'; }
+    else if (db === 'todo' && k === 'status') { r.status = v; r.done = v === 'Done' || v === 'Not Required'; }
     else if (k === 'instruction') r.dates.instruction = v;
     else if (k === 'woRaised' && r.dates) r.dates.woRaised = v;
     else if (/Act$/.test(k) && r.dt) r.dt[k] = v;

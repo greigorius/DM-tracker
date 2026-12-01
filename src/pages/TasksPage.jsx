@@ -3,14 +3,14 @@ import { TrackerPage, fmtDate } from './TrackerPage.jsx';
 import { StatusPill } from '../components/ui/table.jsx';
 import { Badge } from '../components/ui/index.js';
 import { londonToday } from '../../hub-core/derive.js';
-import { todoStatus } from '../../hub-core/team.js';
+import { todoStatus, isClosedTodoStatus } from '../../hub-core/team.js';
 
 const today = londonToday();
 // Status (Not Started / In Progress / Blocked / Done) is the completion flag.
 const statusOf = todoStatus;
-const TONE = { 'Not Started': 'muted', 'In Progress': 'info', Blocked: 'danger', Done: 'ok' };
+const TONE = { 'Not Started': 'muted', 'In Progress': 'info', Blocked: 'danger', Done: 'ok', 'Not Required': 'muted' };
 const OPEN = new Set(['Not Started', 'In Progress', 'Blocked']);
-const isOpen = r => statusOf(r) !== 'Done';
+const isOpen = r => !isClosedTodoStatus(statusOf(r));
 const num = r => (r.number != null ? `TD-${String(r.number).padStart(3, '0')}` : '—');
 const vcOf = (r, ctx) => (r.vcIds?.[0] ? ctx.vcs.get(r.vcIds[0]) : null);
 const people = (r, ctx) => (r.personIds || []).map(id => ctx.team.get(id)).filter(Boolean).join(', ');
@@ -20,7 +20,7 @@ const groupings = [
   { value: 'person', label: 'Group: Person', key: r => r.personIds?.[0] ?? null, name: (k, ctx) => ctx.team.get(k) || 'Unassigned' },
   { value: 'item', label: 'Group: Item', key: r => r.itemIds?.[0] ?? null, name: (k, ctx) => ctx.items.get(k)?.title || 'No item',
     meta: (k, ctx) => ctx.projects.get(ctx.items.get(k)?.projectId) },
-  { value: 'status', label: 'Group: Open / done', key: r => (isOpen(r) ? 'open' : 'closed'), name: k => (k === 'open' ? 'Open' : 'Done') },
+  { value: 'status', label: 'Group: Open / done', key: r => (isOpen(r) ? 'open' : 'closed'), name: k => (k === 'open' ? 'Open' : 'Closed (done / not required)') },
   { value: 'none', label: 'No grouping', key: () => 'all', name: () => 'All tasks' },
 ];
 
