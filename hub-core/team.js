@@ -139,6 +139,17 @@ ${body}
     est != null ? `${est} est. hrs` : null,
   ].filter(Boolean);
 
+  // The tables on their own (summary, Needs attention, Everything by item): what
+  // "Copy table" puts on the clipboard to paste into an email written by hand.
+  const tableHtml = `<div style="${font}">
+<p style="margin:0 0 14px;padding:8px 10px;background:#f5f0e8;border-left:3px solid #e57c00;font-weight:bold;">${summaryParts.join(' &nbsp;·&nbsp; ')}</p>
+<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
+${urgentHtml}
+<p style="margin:18px 0 6px;font-weight:bold;font-size:14px;">Everything, by item</p>
+${allHtml}
+<p style="margin:12px 0 0;font-size:12px;color:#888888;">If you need to verify anything, contact DM – Greig.</p>
+</div>`;
+
   const html = `<div style="${font}">
 <p style="margin:0 0 10px;">Hi ${esc(first)},</p>
 <p style="margin:0 0 10px;">Here are all your open tasks and actions.</p>
@@ -151,19 +162,19 @@ ${allHtml}
 </div>`;
 
   const line = r => `  - [${r.kind}] ${r.title}${r.ref && r.kind === 'Task' ? ` (${r.ref})` : ''} | ${r.status}${r.blocking ? ' | BLOCKING' : ''} | ${r.end ? shortDate(r.end) : 'no date'}${late(r) ? ` OVERDUE (${daysLate(r.end, today)} d)` : ''}${r.kind === 'Task' && r.hours != null ? ` | ${r.hours} h` : ''}${r.nextAction ? ` | Next: ${r.nextAction}` : ''}`;
-  const text = [
-    `Hi ${first},`, '',
-    'Here are all your open tasks and actions.',
+  const tableLines = [
     summaryParts.join(' · '), '',
     'NEEDS ATTENTION',
     ...(urgent.length ? urgent.map(r => `${line(r)} | ${itemLabel(r.itemIds)}`) : ['  Nothing overdue, blocking or due in the next two weeks.']), '',
     'EVERYTHING, BY ITEM',
     ...groups.flatMap(g => [`${g.title}${projLabel(g) ? ` (${projLabel(g)})` : ''}`, ...g.rows.map(line), '']),
     'If you need to verify anything, contact DM – Greig.',
-  ].join('\n').trim();
+  ];
+  const tableText = tableLines.join('\n').trim();
+  const text = [`Hi ${first},`, '', 'Here are all your open tasks and actions.', ...tableLines].join('\n').trim();
 
   return {
-    dtId: dt.id, name: dt.title, to: dt.email || null, subject, html, text,
+    dtId: dt.id, name: dt.title, to: dt.email || null, subject, html, text, tableHtml, tableText,
     meta: { taskCount: tasks.length, actionCount: acts.length, overdueCount: overdue, dueSoonCount: dueSoon, estHours: est },
   };
 }
