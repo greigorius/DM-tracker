@@ -4,15 +4,15 @@
 import { getHubStore } from './store.js';
 import { readSnapshot } from './sync.js';
 import { londonToday } from './derive.js';
-import { buildDtEmail, isDt } from './team.js';
+import { buildDtEmail, isDt, isOpenDtAction } from './team.js';
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const webhookUrl = () => process.env.TEAM_EMAIL_WEBHOOK_URL || '';
 
 async function loadRows() {
   const store = await getHubStore();
-  const [todo, team, tasks, projects] = await Promise.all(['todo', 'team', 'tasks', 'projects'].map(db => readSnapshot(store, db)));
-  return { todo: todo.rows, team: team.rows, tasks: tasks.rows, projects: projects.rows };
+  const [todo, team, tasks, projects, actions] = await Promise.all(['todo', 'team', 'tasks', 'projects', 'actions'].map(db => readSnapshot(store, db)));
+  return { todo: todo.rows, team: team.rows, tasks: tasks.rows, projects: projects.rows, actions: actions.rows };
 }
 
 async function render(dtIds) {
@@ -25,22 +25,26 @@ async function render(dtIds) {
   const emails = [];
   const skipped = [];
   for (const dt of dts) {
-    const e = buildDtEmail({ dt, todos: s.todo, itemsById, projectsById, today });
-    if (e.empty) skipped.push({ dtId: dt.id, name: dt.title, undated: e.undated });
+    const e = buildDtEmail({ dt, todos: s.todo, actions: s.actions, itemsById, projectsById, today });
+    if (e.empty) skipped.push({ dtId: dt.id, name: dt.title });
     else emails.push(e);
   }
-  return { today, emails, skipped };
+  // Open DT actions with no Person can't go to anyone: listed in the preview to assign.
+  const unassigned = s.actions.filter(a => isOpenDtAction(a) && !a.personIds?.length)
+    .map(a => ({ id: a.id, title: a.title || '(no text)', due: a.due || null, item: itemsById.get(a.itemIds?.[0])?.title || null }));
+  return { today, emails, skipped, unassigned, dts: s.team.filter(isDt).map(t => ({ id: t.id, name: t.title })) };
 }
 
 // POST /api/team/email/preview  { dtIds?: string[] }
 export async function previewTeamEmails(body = {}) {
-  const { today, emails, skipped } = await render(body.dtIds);
+  const { today, emails, skipped, unassigned, dts } = await render(body.dtIds);
   return {
     today,
     configured: !!webhookUrl(),
-    windowEnd: emails[0]?.meta.windowEnd || null,
     emails,
     skipped,
+    unassigned,
+    dts,
     noEmail: emails.filter(e => !e.to).map(e => ({ dtId: e.dtId, name: e.name })),
   };
 }
@@ -67,6 +71,6 @@ export async function sendTeamEmails(body = {}) {
     }
   }
   const missing = body.dtIds.filter(id => !emails.some(e => e.dtId === id));
-  for (const id of missing) results.push({ dtId: id, ok: false, skipped: true, error: 'Nothing in scope' });
+  for (const id of missing) results.push({ dtId: id, ok: false, skipped: true, error: 'Nothing open' });
   return { results };
 }

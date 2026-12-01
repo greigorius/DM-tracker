@@ -11,7 +11,7 @@ const SEV_LABEL = { error: 'Error', warning: 'Warning', info: 'Info' };
 const SEV_CLASS = { error: 'text-danger', warning: 'text-accent', info: 'text-muted' };
 
 export function useTeamIssues() {
-  const { data, isPending } = useSnapshots(['todo', 'team']);
+  const { data, isPending } = useSnapshots(['todo', 'team', 'actions']);
   return useMemo(() => ({ isPending, issues: teamIssues(data) }), [data, isPending]);
 }
 
@@ -23,7 +23,8 @@ export function TeamFixes({ d }) {
   const checks = [
     { id: 'noPerson', severity: 'error', title: 'Open to-dos with no person', why: 'They sit with nobody, so they never reach the Team page DT groups or anyone’s email.', db: 'todo', field: 'personId', fix: 'dt', label: task, sub: where },
     { id: 'noItem', severity: 'error', title: 'Open to-dos with no item', why: 'The email groups by item; a to-do with no item has nowhere to go.', db: 'todo', field: 'itemIds', fix: 'item', label: task, sub: where },
-    { id: 'noEnd', severity: 'error', title: 'Open to-dos with no end date', why: 'The email covers overdue and the next two weeks by end date, so undated to-dos are left out.', db: 'todo', field: 'end', fix: 'date', label: task, sub: where },
+    { id: 'noEnd', severity: 'error', title: 'Open to-dos with no end date', why: 'Undated to-dos sit at the bottom of the DT email under “No date set” and never show as overdue.', db: 'todo', field: 'end', fix: 'date', label: task, sub: where },
+    { id: 'dtActionNoPerson', severity: 'error', title: 'DT actions with no assignee', why: 'Ball in court is DT but no person is set, so the action goes in nobody’s email.', db: 'actions', field: 'dtId', fix: 'dt', label: a => a.title || '(no text)', sub: a => [d.itemName(a.itemIds), a.due && `due ${fmtDay(a.due)}`].filter(Boolean).join(' · ') },
     { id: 'dtNoEmail', severity: 'error', title: 'DTs with no email', why: 'Their summary email can’t be sent.', db: 'team', field: 'email', fix: 'email', label: t => t.title, sub: () => 'Role DT' },
     { id: 'noRole', severity: 'warning', title: 'Team members with no role', why: 'Only Role = DT counts as a DT on the Team page, in pickers and for emails.', db: 'team', field: 'role', fix: 'select', options: TEAM_ROLES, label: t => t.title, sub: t => t.email || 'No email' },
     { id: 'noHours', severity: 'info', title: 'Open to-dos with no estimated hours', why: 'Optional for now — hours feed the DT workload totals. The estimating tool will fill these later.', db: 'todo', field: 'hours', fix: 'number', label: task, sub: where },

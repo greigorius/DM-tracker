@@ -3,13 +3,16 @@
 
 import { addDays } from './derive.js';
 
-export const TODO_STATUSES = ['Not Started', 'In Progress', 'Blocked', 'Done'];
+export const TODO_STATUSES = ['Not Started', 'In Progress', 'Blocked', 'Done', 'Not Required'];
+// Done and Not Required both close a to-do (Not Required keeps relations and history instead of deleting).
+export const CLOSED_TODO_STATUSES = ['Done', 'Not Required'];
+export const isClosedTodoStatus = s => CLOSED_TODO_STATUSES.includes(s);
 export const TEAM_ROLES = ['DT', 'DM', 'DC', 'Outsourced', 'Client', 'Supplier'];
 export const EMAIL_WINDOW_DAYS = 14;
 
 // Status is the one completion flag. Rows not yet backfilled fall back to Task Done.
 export const todoStatus = r => r.status || (r.done ? 'Done' : 'Not Started');
-export const isOpenTodo = r => !r.archived && todoStatus(r) !== 'Done';
+export const isOpenTodo = r => !r.archived && !isClosedTodoStatus(todoStatus(r));
 export const isDt = t => !t.archived && t.role === 'DT';
 export const isOverdue = (r, today) => !!r.end && r.end < today;
 export const fmtTodo = r => (r.number != null ? `TD-${String(r.number).padStart(3, '0')}` : '');
@@ -24,9 +27,6 @@ const shortDate = iso => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB'
 const sumHours = rows => rows.reduce((n, r) => n + (Number.isFinite(r.hours) ? r.hours : 0), 0);
 const hasHours = rows => rows.some(r => Number.isFinite(r.hours));
 const round1 = n => Math.round(n * 10) / 10;
-
-// In scope for the email: open, and overdue or due within the window.
-export const inEmailScope = (r, today, windowEnd) => isOpenTodo(r) && !!r.end && r.end <= windowEnd;
 
 // Group a DT's rows by item: items by earliest end date, tasks by end date.
 export function groupByItem(rows, itemsById) {
@@ -45,87 +45,132 @@ export function groupByItem(rows, itemsById) {
 }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const STATUS_COLOUR = { 'Not Started': '#666666', 'In Progress': '#1f5fbf', Blocked: '#c0392b', Done: '#2e7d32' };
+const STATUS_COLOUR = { 'Not Started': '#666666', 'In Progress': '#1f5fbf', Blocked: '#c0392b', Done: '#2e7d32', 'Not Required': '#8d6e63', Open: '#1f5fbf', Chasing: '#b35f00', 'Response in': '#2e7d32', 'Not issued': '#666666' };
+const daysLate = (iso, today) => Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${iso}T12:00:00Z`)) / 864e5);
+
+// ── DT summary email (spec claude/team-page-staging.md Rev B §5) ────────────
+// All open to-dos and the DT's open actions (Ball in Court = DT, Person = DT),
+// no date window. Urgent work (overdue, blocking, due within 14 days) is listed
+// first, then everything grouped by item.
+
+/** Open action assigned to this DT (not a note, not closed, not moved to Tasks). */
+export const isOpenDtAction = (a, dtId) => !a.archived && a.type !== 'Note' && !a.done && !a.taskIds?.length
+  && a.bic === 'DT' && (!dtId || a.personIds?.includes(dtId));
+
+// One row shape for tasks and actions in the email.
+function emailRows(dt, todos, actions) {
+  const tasks = todos.filter(r => r.personIds?.includes(dt.id) && isOpenTodo(r)).map(r => ({
+    kind: 'Task', id: r.id, title: r.title || 'Untitled', ref: fmtTodo(r), status: todoStatus(r), end: r.end || null,
+    hours: Number.isFinite(r.hours) ? r.hours : null, blocking: todoStatus(r) === 'Blocked', nextAction: null, itemIds: r.itemIds || [],
+  }));
+  const acts = actions.filter(a => isOpenDtAction(a, dt.id)).map(a => ({
+    kind: 'Action', id: a.id, title: a.title || '(no text)', ref: null, status: a.chaseStatus || 'Open', end: a.due || null,
+    hours: null, blocking: !!a.blocks, nextAction: a.nextAction || null, itemIds: a.itemIds || [],
+  }));
+  return { tasks, acts };
+}
 
 /**
- * One DT's email. `todos` are all to-do rows; scope is applied here.
- * Returns null when nothing is in scope.
+ * One DT's email. `todos` / `actions` are all rows; scope is applied here.
+ * Returns { empty: true } when the DT has nothing open.
  */
-export function buildDtEmail({ dt, todos, itemsById, projectsById, today, windowDays = EMAIL_WINDOW_DAYS }) {
+export function buildDtEmail({ dt, todos = [], actions = [], itemsById, projectsById, today, windowDays = EMAIL_WINDOW_DAYS }) {
   const windowEnd = addDays(today, windowDays);
-  const mine = todos.filter(r => r.personIds?.includes(dt.id) && isOpenTodo(r));
-  const rows = mine.filter(r => inEmailScope(r, today, windowEnd));
-  const undated = mine.filter(r => !r.end).length;
-  if (!rows.length) return { dtId: dt.id, empty: true, undated };
+  const { tasks, acts } = emailRows(dt, todos, actions);
+  const rows = [...tasks, ...acts];
+  if (!rows.length) return { dtId: dt.id, empty: true };
 
-  const groups = groupByItem(rows, itemsById);
-  const overdue = rows.filter(r => isOverdue(r, today)).length;
-  const est = hasHours(rows) ? round1(sumHours(rows)) : null;
+  const late = r => isOverdue(r, today);
+  const soon = r => !!r.end && r.end <= windowEnd;
+  const urgent = rows.filter(r => late(r) || r.blocking || soon(r))
+    .sort((a, b) => (a.end || '9999').localeCompare(b.end || '9999'));
+  const overdue = rows.filter(late).length;
+  const dueSoon = rows.filter(r => soon(r) && !late(r)).length;
+  const est = hasHours(tasks) ? round1(sumHours(tasks)) : null;
   const first = (dt.title || '').split(/\s+/)[0] || 'there';
-  const wc = longDate(weekCommencing(today));
-  const subject = `Your to-dos — w/c ${wc}`;
+  const subject = `Your tasks & actions — w/c ${longDate(weekCommencing(today))}`;
 
-  const th = 'padding:8px;border:1px solid #ddd;text-align:left;font-weight:600;';
-  const td = 'padding:8px;border:1px solid #ddd;vertical-align:top;';
-  const body = groups.map(g => {
-    const proj = projectsById.get(g.projectId);
-    const head = `<tr><td colspan="4" style="padding:10px 8px 4px;font-weight:600;border-top:2px solid #e57c00;">${esc(g.title)}${proj ? ` <span style="font-weight:400;color:#888;">· ${esc(proj)}</span>` : ''}</td></tr>`;
-    const lines = g.rows.map(r => {
-      const late = isOverdue(r, today);
-      const s = todoStatus(r);
-      return `<tr>
-  <td style="${td}">${esc(r.title || 'Untitled')}${fmtTodo(r) ? ` <span style="color:#999;font-size:11px;">${fmtTodo(r)}</span>` : ''}</td>
-  <td style="${td}color:${STATUS_COLOUR[s] || '#666'};white-space:nowrap;">${esc(s)}</td>
-  <td style="${td}white-space:nowrap;${late ? 'color:#c0392b;font-weight:600;' : ''}">${shortDate(r.end)}${late ? ' · overdue' : ''}</td>
-  <td style="${td}text-align:right;white-space:nowrap;">${Number.isFinite(r.hours) ? r.hours : ''}</td>
-</tr>`;
-    }).join('\n');
-    return `${head}\n${lines}`;
-  }).join('\n');
+  // Items by earliest due; undated rows go last. Tasks before actions in an item.
+  const kindOrder = r => (r.kind === 'Task' ? 0 : 1);
+  const groups = groupByItem(rows, itemsById).map(g => ({
+    ...g, rows: [...g.rows].sort((a, b) => kindOrder(a) - kindOrder(b) || (a.end || '9999').localeCompare(b.end || '9999')),
+  }));
+  const itemLabel = ids => {
+    const it = itemsById.get(ids?.[0]);
+    return it ? it.title : 'No item';
+  };
+  const projLabel = g => projectsById.get(g.projectId) || '';
 
-  const summary = [
-    `<strong>${rows.length}</strong> open`,
-    overdue ? `<strong style="color:#c0392b;">${overdue}</strong> overdue` : '0 overdue',
-    est != null ? `<strong>${est}</strong> est. hrs` : null,
-  ].filter(Boolean).join(' &nbsp;·&nbsp; ');
-
-  const html = `<div style="font-family:sans-serif;font-size:13px;color:#222;">
-<p>Hi ${esc(first)},</p>
-<p>Here are your open to-dos that are overdue or due by ${shortDate(windowEnd)}, grouped by item.</p>
-<p style="padding:8px 10px;background:#f5f0e8;border-left:3px solid #e57c00;">${summary}</p>
-<table style="border-collapse:collapse;width:100%;font-size:13px;">
-  <thead><tr style="background:#f5f0e8;">
-    <th style="${th}">Task</th><th style="${th}">Status</th><th style="${th}">End date</th><th style="${th}text-align:right;">Est. hrs</th>
-  </tr></thead>
-  <tbody>
+  // Inline styles and fixed widths only: Outlook and Gmail render these the same.
+  const font = 'font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#222222;';
+  const th = 'padding:6px 8px;border:1px solid #dddddd;text-align:left;font-weight:bold;background:#f5f0e8;';
+  const td = 'padding:6px 8px;border:1px solid #dddddd;vertical-align:top;';
+  const pill = k => `<span style="display:inline-block;padding:1px 6px;font-size:11px;border:1px solid ${k === 'Task' ? '#1f5fbf' : '#e57c00'};color:${k === 'Task' ? '#1f5fbf' : '#b35f00'};">${k}</span>`;
+  const dueCell = r => (!r.end ? '<span style="color:#999999;">no date</span>'
+    : late(r) ? `<span style="color:#c0392b;font-weight:bold;">${shortDate(r.end)} · ${daysLate(r.end, today)} d late</span>`
+    : shortDate(r.end));
+  const statusCell = r => `<span style="color:${STATUS_COLOUR[r.status] || '#555555'};">${esc(r.status)}</span>${r.blocking ? ' <span style="color:#c0392b;font-weight:bold;">· Blocking</span>' : ''}`;
+  const extraCell = r => (r.kind === 'Task' ? (r.hours != null ? `${r.hours} h` : '') : (r.nextAction ? `Next: ${esc(r.nextAction)}` : ''));
+  const titleCell = r => `${esc(r.title)}${r.ref && r.kind === 'Task' ? ` <span style="color:#999999;font-size:11px;">${esc(r.ref)}</span>` : ''}`;
+  const table = (cols, body) => `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;width:100%;${font}">
+<thead><tr>${cols.map(([l, w]) => `<th width="${w}" style="${th}">${l}</th>`).join('')}</tr></thead>
+<tbody>
 ${body}
-  </tbody>
-</table>
-${undated ? `<p style="color:#888;">You also have ${undated} open to-do${undated === 1 ? '' : 's'} with no end date, not listed here.</p>` : ''}
-<p style="margin-top:16px;font-size:12px;color:#888;">If anything here is done, blocked or wrong, reply and let me know.</p>
+</tbody></table>`;
+
+  const urgentHtml = urgent.length ? table(
+    [['Item', '22%'], ['Type', '9%'], ['Description', '47%'], ['Due', '22%']],
+    urgent.map(r => `<tr><td style="${td}">${esc(itemLabel(r.itemIds))}</td><td style="${td}">${pill(r.kind)}</td><td style="${td}">${titleCell(r)}${r.blocking ? ' <span style="color:#c0392b;font-weight:bold;">· Blocking</span>' : ''}</td><td style="${td}white-space:nowrap;">${dueCell(r)}</td></tr>`).join('\n'),
+  ) : '<p style="margin:0;color:#555555;">Nothing overdue, blocking or due in the next two weeks.</p>';
+
+  const allHtml = table(
+    [['Type', '9%'], ['Description', '41%'], ['Status', '16%'], ['Due', '16%'], ['Hours / next', '18%']],
+    groups.map(g => {
+      const head = `<tr><td colspan="5" style="padding:10px 8px 4px;font-weight:bold;border-top:2px solid #e57c00;">${esc(g.title)}${projLabel(g) ? ` <span style="font-weight:normal;color:#888888;">· ${esc(projLabel(g))}</span>` : ''}</td></tr>`;
+      return `${head}\n${g.rows.map(r => `<tr><td style="${td}">${pill(r.kind)}</td><td style="${td}">${titleCell(r)}</td><td style="${td}">${statusCell(r)}</td><td style="${td}white-space:nowrap;">${dueCell(r)}</td><td style="${td}">${extraCell(r)}</td></tr>`).join('\n')}`;
+    }).join('\n'),
+  );
+
+  const summaryParts = [
+    `${tasks.length} task${tasks.length === 1 ? '' : 's'}`,
+    `${acts.length} action${acts.length === 1 ? '' : 's'}`,
+    `${overdue} overdue`,
+    `${dueSoon} due in the next 14 days`,
+    est != null ? `${est} est. hrs` : null,
+  ].filter(Boolean);
+
+  const html = `<div style="${font}">
+<p style="margin:0 0 10px;">Hi ${esc(first)},</p>
+<p style="margin:0 0 10px;">Here are all your open tasks and actions.</p>
+<p style="margin:0 0 14px;padding:8px 10px;background:#f5f0e8;border-left:3px solid #e57c00;font-weight:bold;">${summaryParts.join(' &nbsp;·&nbsp; ')}</p>
+<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
+${urgentHtml}
+<p style="margin:18px 0 6px;font-weight:bold;font-size:14px;">Everything, by item</p>
+${allHtml}
+<p style="margin:16px 0 0;font-size:12px;color:#888888;">If anything here is done, not needed or wrong, reply and let me know. If you need to verify anything, contact DM – Greig.</p>
 </div>`;
 
+  const line = r => `  - [${r.kind}] ${r.title}${r.ref && r.kind === 'Task' ? ` (${r.ref})` : ''} | ${r.status}${r.blocking ? ' | BLOCKING' : ''} | ${r.end ? shortDate(r.end) : 'no date'}${late(r) ? ` OVERDUE (${daysLate(r.end, today)} d)` : ''}${r.kind === 'Task' && r.hours != null ? ` | ${r.hours} h` : ''}${r.nextAction ? ` | Next: ${r.nextAction}` : ''}`;
   const text = [
     `Hi ${first},`, '',
-    `Your open to-dos that are overdue or due by ${shortDate(windowEnd)}:`,
-    `${rows.length} open · ${overdue} overdue${est != null ? ` · ${est} est. hrs` : ''}`, '',
-    ...groups.flatMap(g => [
-      `${g.title}${projectsById.get(g.projectId) ? ` (${projectsById.get(g.projectId)})` : ''}`,
-      ...g.rows.map(r => `  - ${r.title || 'Untitled'} | ${todoStatus(r)} | ${shortDate(r.end)}${isOverdue(r, today) ? ' OVERDUE' : ''}${Number.isFinite(r.hours) ? ` | ${r.hours} h` : ''}`),
-      '',
-    ]),
-    undated ? `Also ${undated} open to-do(s) with no end date, not listed.` : '',
+    'Here are all your open tasks and actions.',
+    summaryParts.join(' · '), '',
+    'NEEDS ATTENTION',
+    ...(urgent.length ? urgent.map(r => `${line(r)} | ${itemLabel(r.itemIds)}`) : ['  Nothing overdue, blocking or due in the next two weeks.']), '',
+    'EVERYTHING, BY ITEM',
+    ...groups.flatMap(g => [`${g.title}${projLabel(g) ? ` (${projLabel(g)})` : ''}`, ...g.rows.map(line), '']),
+    'If you need to verify anything, contact DM – Greig.',
   ].join('\n').trim();
 
   return {
-    dtId: dt.id, name: dt.title, to: dt.email || null, subject, html, text, undated,
-    meta: { openCount: rows.length, overdueCount: overdue, estHours: est, windowEnd },
+    dtId: dt.id, name: dt.title, to: dt.email || null, subject, html, text,
+    meta: { taskCount: tasks.length, actionCount: acts.length, overdueCount: overdue, dueSoonCount: dueSoon, estHours: est },
   };
 }
 
 // ── Triage "Team" checks ────────────────────────────────────────────────────
 // severity: error | warning | info. Only errors count towards the nav badge.
-export function teamIssues({ todo = [], team = [] }) {
+export function teamIssues({ todo = [], team = [], actions = [] }) {
   const open = todo.filter(isOpenTodo);
   const people = team.filter(t => !t.archived);
   return {
@@ -135,9 +180,10 @@ export function teamIssues({ todo = [], team = [] }) {
     dtNoEmail: people.filter(t => isDt(t) && !t.email),
     noRole: people.filter(t => !t.role),
     noHours: open.filter(r => !Number.isFinite(r.hours)),
+    dtActionNoPerson: actions.filter(a => isOpenDtAction(a) && !a.personIds?.length),
     blockedNoLink: open.filter(r => todoStatus(r) === 'Blocked' && !r.rfiIds?.length && !r.vcIds?.length && !r.actionIds?.length),
   };
 }
 export function teamErrorCount(issues) {
-  return issues.noPerson.length + issues.noItem.length + issues.noEnd.length + issues.dtNoEmail.length;
+  return issues.noPerson.length + issues.noItem.length + issues.noEnd.length + issues.dtNoEmail.length + (issues.dtActionNoPerson?.length || 0);
 }

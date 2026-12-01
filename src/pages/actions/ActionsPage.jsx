@@ -11,7 +11,7 @@ import { useBootstrap, useSnapshots, useUpdateRecord, useActionToTask, useCreate
 import { useStored } from '../brief/shared.jsx';
 import { DateIn } from '../brief/controls.jsx';
 import { londonToday } from '../../../hub-core/derive.js';
-import { AI_STATUSES, TASK_STATUSES, TRADES, GROUPS, VIEWS, GROUP_BY, SORTS, DEFAULT_FILTER, buildRows, matches, dates, isOver, dueSoon, daysBetween } from './model.js';
+import { AI_STATUSES, TASK_STATUSES, actionStatusSet, TRADES, GROUPS, VIEWS, GROUP_BY, SORTS, DEFAULT_FILTER, buildRows, matches, dates, isOver, dueSoon, daysBetween } from './model.js';
 import { exportActions } from './excel.js';
 import { MeetingBar } from '../meetings/MeetingBar.jsx';
 import { useActiveMeeting } from '../meetings/useMeeting.js';
@@ -24,7 +24,7 @@ const DBS = ['actions', 'todo', 'tasks', 'suppliers', 'team', 'projects'];
 const ctl = 'min-h-9 px-2 bg-ground border border-line-strong text-text text-[13px] outline-none focus:border-accent';
 const BTN = 'min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] uppercase tracking-[0.08em] cursor-pointer disabled:opacity-40';
 const GROUP_TONE = { supplier: 'text-accent', external: 'text-danger', internal: 'text-text-2', dt: 'text-ok', dm: 'text-info', none: 'text-muted' };
-const STATUS_TONE = { 'Not issued': 'text-muted', Open: 'text-info', Chasing: 'text-accent', 'Response in': 'text-ok', Closed: 'text-muted', 'Moved to Tasks': 'text-ok', 'Not Started': 'text-muted', 'In Progress': 'text-info', Blocked: 'text-danger', Done: 'text-muted' };
+const STATUS_TONE = { 'Not issued': 'text-muted', Open: 'text-info', Chasing: 'text-accent', 'Response in': 'text-ok', Closed: 'text-muted', 'Moved to Tasks': 'text-ok', 'Not Started': 'text-muted', 'In Progress': 'text-info', Blocked: 'text-danger', Done: 'text-muted', 'Not Required': 'text-muted line-through' };
 const fmt = iso => (iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '');
 const bicTone = bic => GROUP_TONE[Object.keys(GROUPS).find(k => GROUPS[k].bics.includes(bic)) || 'none'];
 
@@ -56,13 +56,21 @@ function Row({ r, ctx, open, onToggle, groupBy }) {
   const [confirm, setConfirm] = useState(false);
   const [convBic, setConvBic] = useState('DT');
   const [keep, setKeep] = useState(true);
-  const save = set => upd.mutate({ id: r.id, set }, { onError: e => toast.show(`Not saved: ${e.message}`, { tone: 'danger' }) });
+  const save = (set, extra) => upd.mutate({ id: r.id, set, ...extra }, { onError: e => toast.show(`Not saved: ${e.message}`, { tone: 'danger' }) });
   const isA = r.src === 'Action';
   const setBic = v => save(bicSet(r.raw, v, team));
   const resp = <Responsible row={{ ...r.raw, id: r.id }} team={team} suppliers={suppliers} save={save} compact />;
   const over = isOver(r, d), soon = dueSoon(r, d);
   const stripe = over || (r.impact === 'blocking' && !r.closed) ? 'bg-danger' : soon ? 'bg-accent' : 'bg-transparent';
-  const setStatus = s => (isA ? save(s === 'Closed' ? { done: true } : { chaseStatus: s, ...(r.closed && { done: false }) }) : save({ status: s }));
+  // Not Required on a task offers to close the chase actions waiting on it
+  const setTaskStatus = s => {
+    const n = s === 'Not Required' ? r.waitingOn?.length || 0 : 0;
+    const closeChase = n > 0 && window.confirm(`${r.ref} has ${n} open chase action${n === 1 ? '' : 's'}. Mark ${n === 1 ? 'it' : 'them'} Not Required too?`);
+    save({ status: s }, { closeChase });
+  };
+  const setStatus = s => (isA ? save(actionStatusSet(s, r.closed)) : setTaskStatus(s));
+  const notRequired = () => (isA ? save(actionStatusSet('Not Required', r.closed)) : setTaskStatus('Not Required'));
+  const reopen = () => (isA ? save(r.notRequired ? { done: false, chaseStatus: 'Open' } : { done: false }) : save({ status: 'Not Started' }));
   const dueBadge = over ? <Badge tone="danger">{daysBetween(r.due, d.today)}d late</Badge>
     : soon ? <Badge tone="accent">{r.due === d.today ? 'today' : `in ${daysBetween(d.today, r.due)}d`}</Badge>
       : !r.due && !r.closed ? <Badge tone="muted">no date</Badge> : null;
@@ -174,8 +182,11 @@ function Row({ r, ctx, open, onToggle, groupBy }) {
                     {!r.itemId && <span className="text-danger">Link an item first</span>}
                   </span>
                 : <button type="button" className={BTN} onClick={() => setConfirm(true)}>Move to Tasks</button>)}
-              {r.closed && !r.moved ? <button type="button" className={BTN} onClick={() => save({ done: false })}>Reopen</button>
-                : !r.closed && <button type="button" className={BTN} onClick={() => save({ done: true })}>Mark closed</button>}
+              {r.closed && !r.moved ? <button type="button" className={BTN} onClick={reopen}>Reopen</button>
+                : !r.closed && <>
+                  <button type="button" className={BTN} onClick={() => save({ done: true })}>Mark closed</button>
+                  <button type="button" className={BTN} onClick={notRequired} title="No longer needed: closed and kept with its history, not deleted">Not required</button>
+                </>}
               <span className="font-mono text-[11px] text-muted">{[r.source, r.from && `from ${r.from}`, r.closedOn && `closed ${fmt(r.closedOn)}`].filter(Boolean).join(' · ')}</span>
             </div>
           </> : <>
@@ -202,7 +213,9 @@ function Row({ r, ctx, open, onToggle, groupBy }) {
                       <button type="button" className={BTN} onClick={() => setConfirm(false)}>Cancel</button>
                     </span>
                   </span>
-                : <button type="button" className={BTN} onClick={() => setConfirm(true)}>Chase / convert to action</button>}
+                : !r.closed && <button type="button" className={BTN} onClick={() => setConfirm(true)}>Chase / convert to action</button>}
+              {r.closed ? <button type="button" className={BTN} onClick={reopen}>Reopen</button>
+                : <button type="button" className={BTN} onClick={notRequired} title="No longer needed: kept with its links and hours, hidden from open lists">Not required</button>}
               <span className="font-mono text-[11px] text-muted">DT task (To Do List): hours and dates feed the Team page and the contract/variation hours split. Convert it when it's really something to chase.</span>
             </div>
           </>}

@@ -299,7 +299,8 @@ export const mappers = {
     // Status is the completion flag; Task Done is only a fallback until the
     // backfill has run (npm run backfill:status) and the property is deleted.
     status: v(page, 'Status') || (v(page, 'Task Done') ? 'Done' : 'Not Started'),
-    done: (v(page, 'Status') || (v(page, 'Task Done') ? 'Done' : null)) === 'Done',
+    // closed = Done or Not Required (Not Required keeps the task instead of deleting it)
+    done: ['Done', 'Not Required'].includes(v(page, 'Status') || (v(page, 'Task Done') ? 'Done' : null)),
     itemIds: ids(page, 'Item'),
     personIds: ids(page, 'Person'),
     start: day(v(page, 'Start Date')),

@@ -18,7 +18,7 @@ import { Responsible } from '../actions/Responsible.jsx';
 import { bicSet } from '../actions/party.js';
 import { useActiveMeeting } from '../meetings/useMeeting.js';
 
-const TODO_STATUSES = ['Not Started', 'In Progress', 'Blocked', 'Done'];
+import { TODO_STATUSES } from '../../../hub-core/team.js';
 const has = (ids, id) => (ids || []).some(x => bare(x) === bare(id));
 
 function Section({ title, count, children, right }) {
@@ -35,7 +35,7 @@ function Section({ title, count, children, right }) {
 function useSave(db) {
   const update = useUpdateRecord(db);
   const toast = useToast();
-  return (id, set, ok) => update.mutate({ id, set }, {
+  return (id, set, ok, extra) => update.mutate({ id, set, ...extra }, {
     onSuccess: () => ok && toast.show(ok),
     onError: e => toast.show(`Not saved: ${e.message}`, { tone: 'danger' }),
   });
@@ -123,7 +123,8 @@ export function ActionRow({ a, itemId, lookups, today, team, suppliers }) {
           <DateIn label="Due" value={a.due} onChange={v => save(a.id, { due: v || null })} />
           {overdue && <Badge tone="danger">Overdue</Badge>}
           <Check label="Blocks item" checked={a.blocks} onChange={v => save(a.id, { blocks: v })} />
-          <Check label="Done" checked={a.done} onChange={v => save(a.id, { done: v })} />
+          <Check label="Done" checked={a.done && a.chaseStatus !== 'Not Required'} onChange={v => save(a.id, v ? { done: true } : { done: false, ...(a.chaseStatus === 'Not Required' && { chaseStatus: 'Open' }) })} />
+          <Check label="Not required" checked={a.done && a.chaseStatus === 'Not Required'} onChange={v => save(a.id, v ? { chaseStatus: 'Not Required', done: true } : { chaseStatus: 'Open', done: false }, v ? 'Not required · closed' : 'Reopened')} />
         </>}
         {!a.done && !a.taskIds?.length && !(a.itemIds?.[0] || itemId) && <span className="text-accent" title="A To Do task has to sit on an item">Link an item to make it a task</span>}
         {!a.done && !a.taskIds?.length && (a.itemIds?.[0] || itemId) && (
@@ -156,7 +157,11 @@ export function TodoRow({ t, people, actions, lookups }) {
       <InlineText key={`${t.id}:${t.title}`} value={t.title} label="To-do" onSave={v => save(t.id, { title: v })} />
       <span className="flex flex-wrap items-center gap-2 font-mono text-[12px] text-muted">
         {t.number != null && <span>TD-{String(t.number).padStart(3, '0')}</span>}
-        <Sel label="Status" value={t.status} onChange={v => save(t.id, { status: v || 'Not Started' })} blank="Status…" options={TODO_STATUSES} />
+        <Sel label="Status" value={t.status} onChange={v => {
+          const next = v || 'Not Started';
+          const closeChase = next === 'Not Required' && waiting.length > 0 && window.confirm(`This task has ${waiting.length} open chase action${waiting.length === 1 ? '' : 's'}. Mark ${waiting.length === 1 ? 'it' : 'them'} Not Required too?`);
+          save(t.id, { status: next }, null, { closeChase });
+        }} blank="Status…" options={TODO_STATUSES} />
         <Sel label="Person" value={t.personIds?.[0] || ''} onChange={v => save(t.id, { personId: v || null })} blank="Unassigned" options={people} />
         <span>End</span><DateIn label="End date" value={t.end} onChange={v => save(t.id, { end: v || null })} />
         <span>Est h</span><input type="number" min="0" step="0.5" aria-label="Estimated hours" defaultValue={t.hours ?? ''} onBlur={e => { if (String(e.target.value) !== String(t.hours ?? '')) save(t.id, { hours: e.target.value }); }} className={cx(ctl, 'w-20')} />

@@ -5,7 +5,7 @@
 //                               conflicts (changed in the Hub since the export)
 // Only chase fields come back: ball in court, company, contact, due, chase by,
 // status, next action, closes when and a new note. Item and project are read-only.
-import { AI_STATUSES, TASK_STATUSES } from './model.js';
+import { AI_STATUSES, TASK_STATUSES, actionStatusSet } from './model.js';
 
 const SHEET = 'Actions';
 const COLS = [
@@ -94,14 +94,14 @@ export async function exportActions(rows, { suppliers, bics, fileName }) {
   // Drop-down lists
   const lists = wb.addWorksheet('Lists', { state: 'veryHidden' });
   const put = (col, vals) => vals.forEach((v, i) => { lists.getCell(i + 1, col).value = v; });
-  put(1, bics); put(2, suppliers.map(s => s.title).filter(Boolean).sort()); put(3, [...AI_STATUSES, ...TASK_STATUSES]);
+  put(1, bics); put(2, suppliers.map(s => s.title).filter(Boolean).sort()); put(3, [...new Set([...AI_STATUSES, ...TASK_STATUSES])]);
   const ref = (col, n) => `Lists!$${col}$1:$${col}$${Math.max(1, n)}`;
   const colOf = k => COLS.findIndex(c => c.key === k) + 1;
   const last = rows.length + 200; // room for new rows
   for (let r = 2; r <= last; r++) {
     ws.getCell(r, colOf('bic')).dataValidation = { type: 'list', allowBlank: true, formulae: [ref('A', bics.length)] };
     ws.getCell(r, colOf('company')).dataValidation = { type: 'list', allowBlank: true, formulae: [ref('B', suppliers.length)], showErrorMessage: false };
-    ws.getCell(r, colOf('status')).dataValidation = { type: 'list', allowBlank: true, formulae: [ref('C', AI_STATUSES.length + TASK_STATUSES.length)] };
+    ws.getCell(r, colOf('status')).dataValidation = { type: 'list', allowBlank: true, formulae: [ref('C', new Set([...AI_STATUSES, ...TASK_STATUSES]).size)] };
   }
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: COLS.length } };
   const notes = wb.addWorksheet('Read me');
@@ -109,7 +109,7 @@ export async function exportActions(rows, { suppliers, bics, fileName }) {
   [
     'Edit the amber columns, then upload this file on the Hub’s Actions page (Reconcile Excel).',
     'Ball in court, Company, Contact, Due, Chase by, Status, Next action, Closes when and Add a note come back to the Hub for actions; Due and Status for DT tasks.',
-    'Status “Closed” closes an action. “Add a note” is added to the action’s Response Log with today’s date.',
+    'Status “Closed” closes an action; “Not Required” closes an action or task that is no longer needed. “Add a note” is added to the action’s Response Log with today’s date.',
     'To add a new action, fill in a row with no Hub ID: Action text is required; Project and Item are matched by name.',
     'Don’t change the Hub ID or Last change columns: the Hub uses them to spot rows that changed in the Hub since this export.',
   ].forEach((t, i) => { notes.getCell(i + 1, 1).value = t; });
@@ -173,7 +173,7 @@ export async function readActions(file, { rows, suppliers, tasks, projects, bics
           type: 'Action', text: title, itemId: item?.id || null, bic: bicSet.has(bic) ? bic : 'DM', companyId: sup?.id || null,
           contact: asText(get(row, 'contact')) || null, due: due || null,
           nextAction: asText(get(row, 'nextAction')) || null, closesWhen: asText(get(row, 'closesWhen')) || null,
-          chaseStatus: AI_STATUSES.includes(asText(get(row, 'status'))) && asText(get(row, 'status')) !== 'Closed' ? asText(get(row, 'status')) : 'Open',
+          chaseStatus: AI_STATUSES.includes(asText(get(row, 'status'))) && !['Closed', 'Not Required'].includes(asText(get(row, 'status'))) ? asText(get(row, 'status')) : 'Open',
         },
       });
       return;
@@ -197,7 +197,7 @@ export async function readActions(file, { rows, suppliers, tasks, projects, bics
     const status = asText(get(row, 'status'));
     if (status && status !== rec.status) {
       if (isAction && AI_STATUSES.includes(status)) {
-        diff('status', status, rec.status, status === 'Closed' ? { done: true } : { chaseStatus: status, ...(rec.closed && { done: false }) });
+        diff('status', status, rec.status, actionStatusSet(status, rec.closed));
       } else if (!isAction && TASK_STATUSES.includes(status)) {
         diff('status', status, rec.status, { status });
       } else if (status !== 'Moved to Tasks') problems.push(`${where}: status “${status}” isn’t valid for ${isAction ? 'an action' : 'a task'}, skipped`);

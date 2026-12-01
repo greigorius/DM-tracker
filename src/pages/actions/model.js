@@ -2,8 +2,15 @@
 // To Do tasks normalised to one row shape, plus the chase groups and views.
 // Pure functions, shared by the page and the Excel round trip.
 
-export const AI_STATUSES = ['Not issued', 'Open', 'Chasing', 'Response in', 'Closed'];
-export const TASK_STATUSES = ['Not Started', 'In Progress', 'Blocked', 'Done'];
+// Not Required closes the row like Closed / Done but says why (kept instead of deleted).
+export const AI_STATUSES = ['Not issued', 'Open', 'Chasing', 'Response in', 'Closed', 'Not Required'];
+export const TASK_STATUSES = ['Not Started', 'In Progress', 'Blocked', 'Done', 'Not Required'];
+// Action status → fields to write. Reopening a Not Required action puts it back to Open.
+export function actionStatusSet(s, closed) {
+  if (s === 'Closed') return { done: true };
+  if (s === 'Not Required') return { chaseStatus: 'Not Required', done: true };
+  return { chaseStatus: s, ...(closed && { done: false }) };
+}
 export const TRADES = ['Metalwork', 'Glazing', 'Doors', 'AV', 'M&E', 'Fire', 'Joinery', 'General'];
 
 // Who an action sits with → chase group (the meeting agenda)
@@ -47,7 +54,8 @@ export function buildRows({ actions = [], todo = [], tasks = [], suppliers = [],
       contact: a.contact || null, personId: a.personIds?.[0] || null, person: people.get(a.personIds?.[0]) || null,
       responsible: sup.get(a.companyIds?.[0]) || people.get(a.personIds?.[0]) || a.contact || null,
       raised: (a.received || a.createdAt || '').slice(0, 10) || null, due: a.due || null, chaseBy: a.chaseBy || null,
-      status: moved ? 'Moved to Tasks' : a.done ? 'Closed' : a.chaseStatus || 'Open',
+      status: moved ? 'Moved to Tasks' : a.done ? (a.chaseStatus === 'Not Required' ? 'Not Required' : 'Closed') : a.chaseStatus || 'Open',
+      notRequired: !moved && !!a.done && a.chaseStatus === 'Not Required',
       closed: !!a.done || moved, closedOn: a.closedOn || (a.done ? (a.editedAt || '').slice(0, 10) : null),
       impact: a.blocks ? 'blocking' : item ? 'risk' : 'watch',
       nextAction: a.nextAction || null, closesWhen: a.closesWhen || null, trade: a.trade || [],
@@ -65,7 +73,7 @@ export function buildRows({ actions = [], todo = [], tasks = [], suppliers = [],
       bic: 'DT', companyId: null, company: null, contact: null,
       personId: t.personIds?.[0] || null, person: people.get(t.personIds?.[0]) || null, responsible: people.get(t.personIds?.[0]) || null,
       raised: t.start || (t.createdAt || '').slice(0, 10) || null, due: t.end || null, chaseBy: null,
-      status: t.status || 'Not Started', closed: !!t.done, closedOn: t.done ? (t.editedAt || '').slice(0, 10) : null,
+      status: t.status || 'Not Started', closed: !!t.done, notRequired: t.status === 'Not Required', closedOn: t.done ? (t.editedAt || '').slice(0, 10) : null,
       impact: t.status === 'Blocked' ? 'blocking' : item ? 'risk' : 'watch',
       nextAction: null, closesWhen: null, trade: [], source: 'To Do', from: null, log: null, editedAt: t.editedAt,
       hours: t.hours, changeTask: t.changeTask, start: t.start,

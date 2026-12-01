@@ -42,7 +42,7 @@ const linkCls = active => cx(
 // Triage carries a count of Team errors (to-dos or DTs missing what the Team
 // page and DT emails need). Warnings and info don't count.
 function useTeamErrorCount() {
-  const { data } = useSnapshots(['todo', 'team']);
+  const { data } = useSnapshots(['todo', 'team', 'actions']);
   return teamErrorCount(teamIssues(data));
 }
 
