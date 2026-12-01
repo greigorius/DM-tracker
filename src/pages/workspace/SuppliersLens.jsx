@@ -13,6 +13,7 @@ import { WorkspaceShell } from './WorkspaceShell.jsx';
 import { useActiveMeeting } from '../meetings/useMeeting.js';
 import { addDays, isOpenAction } from '../../../hub-core/derive.js';
 import { EmailTablePopup } from '../../components/EmailTablePopup.jsx';
+import { fmtAction } from '../../../hub-core/team.js';
 
 const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true });
 const CLOSED = new Set(['Complete', 'PC Approved', 'Close Out', 'Omitted']);
@@ -143,7 +144,7 @@ function CompanyPeek({ c, d, lookups, suppliers }) {
       {emailing && (
         <EmailTablePopup heading={c.title} email={c.email} contactName={c.contact} today={t} onClose={() => setEmailing(false)}
           rows={groups.flatMap(([pname, rs]) => rs.map(a => ({
-            project: pname, item: d.items_.get(a.itemIds?.[0])?.title || '', title: a.title || '', party: a.contact || c.title,
+            project: pname, ref: fmtAction(a), item: d.items_.get(a.itemIds?.[0])?.title || '', title: a.title || '', party: a.contact || c.title,
             raised: (a.received || a.createdAt || '').slice(0, 10), due: a.due || '', nextAction: a.nextAction || '',
           })))} />
       )}

@@ -6,7 +6,9 @@ import { Card, SectionLabel, Badge, Tabs, SkeletonRows, TypeTag, cx } from '../.
 import { DataTable } from '../../components/ui/table.jsx';
 import { addDays } from '../../../hub-core/derive.js';
 import { groupOf, ageDays, fmtDay, bicTone, CHASE_ITEM_STATUSES, latestSubmissions, useStored } from './shared.jsx';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy } from 'lucide-react';
+import { EmailTablePopup } from '../../components/EmailTablePopup.jsx';
+import { fmtAction } from '../../../hub-core/team.js';
 
 const ext = (url, label) => <a href={url} target="_blank" rel="noreferrer" className="text-text no-underline hover:underline">{label || '—'}</a>;
 const muted = v => <span className="text-text-2">{v || '—'}</span>;
@@ -46,6 +48,7 @@ export default function DailyBrief() {
   const t = d.today;
   const [bucket, setBucket] = useState('All');
   const [chaseTab, setChaseTab] = useState('ext');
+  const [copying, setCopying] = useState(false);
   const [pickedDt, setPickedDt] = useStored('hub.brief.dt', '');
   const [view, setView] = useStored('hub.brief.view', 'section');
 
@@ -113,6 +116,7 @@ export default function DailyBrief() {
   const byDt = r => !pickedDt || r === pickedDt;
 
   const actionCols = withCol => [
+    { key: 'ref', label: 'Ref', width: 90, sortValue: r => r.number ?? 1e9, render: r => <span className="font-mono text-[12px] text-text-2 whitespace-nowrap">{fmtAction(r) || '—'}</span> },
     withCol === 'who' ? { key: 'who', label: 'DT', width: 160, render: r => muted(r.who) } : { key: 'bic', label: 'With', width: 140, render: r => <Badge tone={bicTone(r.bic)}>{r.bic}</Badge> },
     { key: 'title', label: 'Action', render: r => ext(r.url, r.title) },
     { key: 'item', label: 'Item', width: 220, render: r => muted(r.item) },
@@ -129,6 +133,12 @@ export default function DailyBrief() {
   ];
   const chase = m.chaseActions.filter(a => a.grp === chaseTab);
   const chaseI = m.chaseItems.filter(i => i.grp === chaseTab);
+  // Copy table (External / Internal): open actions by ref, then blocked items, grouped by project
+  const GRP_HEAD = { ext: 'external parties', int: 'internal teams' };
+  const tableRows = () => [
+    ...chase.map(a => ({ project: d.projectName(a.itemIds) || 'No project', ref: fmtAction(a), item: a.item || '', title: a.title || '', party: [a.bic, a.who].filter(Boolean).join(' · '), raised: (a.received || a.createdAt || '').slice(0, 10), due: a.due || '', nextAction: a.nextAction || '' })),
+    ...chaseI.map(i => ({ project: d.projectName([i.id]) || 'No project', ref: '', item: i.title || '', title: `Item blocked${i.status ? ` (${i.status})` : ''}${i.blocker?.length ? ` — ${i.blocker.join(', ')}` : ''}`, party: i.bic || '', raised: '', due: '', nextAction: '' })),
+  ].sort((a, b) => a.project.localeCompare(b.project, undefined, { numeric: true }));
 
   return (
     <>
@@ -181,12 +191,24 @@ export default function DailyBrief() {
 
       <Section id="chase" title="Chase list" note="Out of your direct control, but yours to chase. External = outside the business; internal = inside it but not with a DT.">
         <div className="px-4 pt-2">
-          <Tabs label="Chase list" value={chaseTab} onChange={setChaseTab} tabs={[
-            { id: 'ext', label: `External · ${m.tot('ext')}` },
-            { id: 'int', label: `Internal · ${m.tot('int')}` },
-            { id: 'dt', label: `DT team · ${m.tot('dt')}` },
-          ]} />
+          <div className="flex flex-wrap items-end gap-3">
+            <Tabs label="Chase list" value={chaseTab} onChange={setChaseTab} tabs={[
+              { id: 'ext', label: `External · ${m.tot('ext')}` },
+              { id: 'int', label: `Internal · ${m.tot('int')}` },
+              { id: 'dt', label: `DT team · ${m.tot('dt')}` },
+            ]} />
+            {chaseTab !== 'dt' && (
+              <button type="button" onClick={() => setCopying(true)} disabled={!chase.length && !chaseI.length} title="Open actions and blocked items as a table to paste into an email"
+                className="ml-auto mb-1 min-h-11 px-3 inline-flex items-center gap-2 border border-accent text-accent bg-transparent font-mono text-[12px] uppercase tracking-[0.08em] cursor-pointer hover:bg-surface-hi disabled:opacity-40">
+                <Copy size={14} aria-hidden="true" /> Copy table
+              </button>
+            )}
+          </div>
         </div>
+        {copying && chaseTab !== 'dt' && (
+          <EmailTablePopup heading={chaseTab === 'ext' ? 'External' : 'Internal'} today={t} showParty rows={tableRows()} onClose={() => setCopying(false)}
+            intro={`Hi all,\n\nPlease see below the open actions and blocked items currently with ${GRP_HEAD[chaseTab]}. Could you come back on each by the date shown, quoting the ref.`} />
+        )}
         <div role="tabpanel" className="flex flex-col">
           {chaseTab === 'dt' && (
             <>

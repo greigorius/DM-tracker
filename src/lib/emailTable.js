@@ -6,6 +6,7 @@
 // styles, borders on every cell, widths as attributes, hex colours, Arial.
 
 export const EMAIL_COLUMNS = [
+  { key: 'ref', label: 'Ref', width: 70 },
   { key: 'item', label: 'Item', width: 150 },
   { key: 'title', label: 'Query / action', width: null },
   { key: 'party', label: 'With', width: 120 },
@@ -41,7 +42,7 @@ export function dueState(due, today) {
   return { label: 'Open', tone: '' };
 }
 
-/** rows: { project, item, title, party, raised, due, nextAction } — grouped by project, in the order given */
+/** rows: { project, ref, item, title, party, raised, due, nextAction } — grouped by project, in the order given */
 export function groupByProject(rows) {
   const m = new Map();
   for (const r of rows) { const k = r.project || 'No project'; if (!m.has(k)) m.set(k, []); m.get(k).push(r); }
@@ -58,6 +59,7 @@ const td = (html, x = {}) => `<td${x.width ? ` width="${x.width}"` : ''}${x.bg ?
 function cell(r, key, width, today) {
   const st = dueState(r.due, today);
   switch (key) {
+    case 'ref': return td(esc(r.ref || ''), { width, nowrap: true, bold: true });
     case 'item': return td(esc(r.item || '—'), { width });
     case 'title': return td(br(r.title));
     case 'party': return td(esc(r.party || ''), { width });
@@ -98,7 +100,7 @@ export function buildEmailTable({ rows, columns, today, title = '', intro = '', 
     lines.push(g.project, '-'.repeat(Math.min(60, g.project.length)));
     for (const r of g.rows) {
       const st = dueState(r.due, today);
-      lines.push(`• ${r.item ? `${r.item} — ` : ''}${r.title}`);
+      lines.push(`• ${columns.includes('ref') && r.ref ? `${r.ref}  ` : ''}${r.item ? `${r.item} — ` : ''}${r.title}`);
       const meta = [
         columns.includes('party') && r.party,
         r.due && `required by ${ukDate(r.due)}`,

@@ -47,7 +47,7 @@ export function buildRows({ actions = [], todo = [], tasks = [], suppliers = [],
     const item = items.get(a.itemIds?.[0]);
     const moved = !!a.taskIds?.length;
     out.push({
-      id: a.id, db: 'actions', src: 'Action', ref: 'A&I', url: a.url, raw: a,
+      id: a.id, db: 'actions', src: 'Action', ref: a.number != null ? `ACT-${String(a.number).padStart(3, '0')}` : 'A&I', url: a.url, raw: a,
       title: a.title || '(no text)', itemId: item?.id || null, itemName: item?.title || null,
       projectId: item?.projectId || null, projectName: item ? proj.get(item.projectId) || null : null,
       bic: a.bic || null, companyId: a.companyIds?.[0] || null, company: sup.get(a.companyIds?.[0]) || null,

@@ -44,7 +44,7 @@ test('email: all open to-dos and the DT\'s open actions, no date window', () => 
   ];
   const a = (id, o) => ({ id, title: id, type: 'Action', bic: 'DT', personIds: ['dt1'], itemIds: ['i1'], chaseStatus: 'Open', ...o });
   const actions = [
-    a('act-mine', { due: '2026-11-05', blocks: true, nextAction: 'Send to SL' }),
+    a('act-mine', { due: '2026-11-05', blocks: true, nextAction: 'Send to SL', number: 42 }),
     a('act-closed', { done: true }),
     a('act-nr', { done: true, chaseStatus: 'Not Required' }),
     a('act-moved', { taskIds: ['x'] }),
@@ -69,7 +69,8 @@ test('email: all open to-dos and the DT\'s open actions, no date window', () => 
   assert.doesNotMatch(e.html, /notion\.so|notion\.com/);
   assert.doesNotMatch(e.html, />done<|dropped|act-closed|act-nr|act-moved|act-note|act-dm|act-theirs/);
   assert.ok(e.html.indexOf('Suffix 200') < e.html.lastIndexOf('Suffix 110'), 'item with the earliest date first');
-  assert.match(e.text, /\[Action\] act-mine/);
+  assert.match(e.text, /\[Action\] ACT-042 act-mine/);
+  assert.match(e.html, /ACT-042/);
   // Copy table: the tables without the greeting
   assert.doesNotMatch(e.tableHtml, /Hi Jordan/);
   assert.match(e.tableHtml, /Needs attention/);

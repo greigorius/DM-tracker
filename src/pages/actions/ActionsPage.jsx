@@ -344,7 +344,7 @@ export default function ActionsPage() {
         return (
           <EmailTablePopup heading={heading} email={co?.email} contactName={co?.contact} today={d.today} showParty={!co && parties.size > 1} onClose={() => setEmailing(false)}
             rows={[...open].sort((a, b) => (a.projectName || '~').localeCompare(b.projectName || '~', undefined, { numeric: true })).map(r => ({
-              project: r.projectName || 'No project', item: r.itemName || '', title: r.title, party: [r.company || r.person || r.bic, r.contact && r.contact !== r.company ? r.contact : null].filter(Boolean).join(' · '),
+              project: r.projectName || 'No project', ref: r.ref !== 'A&I' ? r.ref : '', item: r.itemName || '', title: r.title, party: [r.company || r.person || r.bic, r.contact && r.contact !== r.company ? r.contact : null].filter(Boolean).join(' · '),
               raised: r.raised || '', due: r.due || '', nextAction: r.nextAction || '',
             }))} />
         );
