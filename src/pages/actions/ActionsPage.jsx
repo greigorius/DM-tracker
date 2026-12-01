@@ -4,7 +4,7 @@
 // every field saves on change; Excel out and back in via Reconcile.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronRight, Download, Plus, Upload } from 'lucide-react';
+import { ChevronRight, Download, Mail, Plus, Upload } from 'lucide-react';
 import { PageShell, Card, Badge, SkeletonRows, cx, useToast } from '../../components/ui/index.js';
 import { ToolbarSelect, SearchBox } from '../../components/ui/table.jsx';
 import { useBootstrap, useSnapshots, useUpdateRecord, useActionToTask, useCreateAction, useTaskToAction } from '../../hooks/hub.js';
@@ -18,6 +18,7 @@ import { useActiveMeeting } from '../meetings/useMeeting.js';
 import { ReconcilePanel } from './ReconcilePanel.jsx';
 import { Responsible } from './Responsible.jsx';
 import { bicSet, partyFor } from './party.js';
+import { EmailTablePopup } from '../../components/EmailTablePopup.jsx';
 
 const DBS = ['actions', 'todo', 'tasks', 'suppliers', 'team', 'projects'];
 const ctl = 'min-h-9 px-2 bg-ground border border-line-strong text-text text-[13px] outline-none focus:border-accent';
@@ -262,6 +263,7 @@ export default function ActionsPage() {
   const [openIds, setOpenIds] = useState(() => new Set());
   const [adding, setAdding] = useState(false);
   const [reconcile, setReconcile] = useState(null);
+  const [emailing, setEmailing] = useState(false);
   const fileRef = useRef(null);
   const f = useMemo(() => { try { return { ...DEFAULT_FILTER, ...JSON.parse(stored) }; } catch { return DEFAULT_FILTER; } }, [stored]);
   // Opened from the Suppliers lens with ?company=<id>: show everything open with that company
@@ -312,6 +314,7 @@ export default function ActionsPage() {
         <ToolbarSelect label="Project" value={f.project} onChange={v => setF({ project: v }, true)} options={[{ value: '', label: 'All projects' }, ...live]} />
         <span className="ml-auto flex flex-wrap items-center gap-2">
           <button type="button" className={cx(BTN, 'border-accent text-accent')} onClick={() => setAdding(a => !a)}><Plus size={14} aria-hidden="true" /> New action</button>
+          <button type="button" className={BTN} onClick={() => setEmailing(true)} disabled={!open.length} title="Open rows shown, as a table to paste into an email"><Mail size={14} aria-hidden="true" /> Email</button>
           <button type="button" className={BTN} onClick={doExport} disabled={!vis.length}><Download size={14} aria-hidden="true" /> Excel</button>
           <button type="button" className={BTN} onClick={() => fileRef.current?.click()}><Upload size={14} aria-hidden="true" /> Reconcile Excel</button>
           <input ref={fileRef} type="file" accept=".xlsx" className="hidden" onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) setReconcile(file); }} />
@@ -320,6 +323,19 @@ export default function ActionsPage() {
     >
       <MeetingBar />
       {adding && <NewAction ctx={ctx} onClose={() => setAdding(false)} />}
+      {emailing && (() => {
+        // Who the table is for: the company filter, else ball in court / chase group, else the project
+        const co = s.suppliers.find(x => x.id === f.company);
+        const parties = new Set(open.map(r => r.company || r.responsible || r.bic).filter(Boolean));
+        const heading = co?.title || f.bic || (f.group && GROUPS[f.group]?.label) || (parties.size === 1 ? [...parties][0] : projectName);
+        return (
+          <EmailTablePopup heading={heading} email={co?.email} contactName={co?.contact} today={d.today} showParty={!co && parties.size > 1} onClose={() => setEmailing(false)}
+            rows={[...open].sort((a, b) => (a.projectName || '~').localeCompare(b.projectName || '~', undefined, { numeric: true })).map(r => ({
+              project: r.projectName || 'No project', item: r.itemName || '', title: r.title, party: [r.company || r.person || r.bic, r.contact && r.contact !== r.company ? r.contact : null].filter(Boolean).join(' · '),
+              raised: r.raised || '', due: r.due || '', nextAction: r.nextAction || '',
+            }))} />
+        );
+      })()}
       {reconcile && <ReconcilePanel file={reconcile} rows={rows} snaps={s} bics={lookups.actionBic || []} onClose={() => setReconcile(null)} />}
 
       <div className="flex flex-wrap gap-1.5">

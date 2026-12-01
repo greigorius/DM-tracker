@@ -12,6 +12,7 @@ import { ActionRow } from '../items/ItemPanel.jsx';
 import { WorkspaceShell } from './WorkspaceShell.jsx';
 import { useActiveMeeting } from '../meetings/useMeeting.js';
 import { addDays, isOpenAction } from '../../../hub-core/derive.js';
+import { EmailTablePopup } from '../../components/EmailTablePopup.jsx';
 
 const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true });
 const CLOSED = new Set(['Complete', 'PC Approved', 'Close Out', 'Omitted']);
@@ -107,6 +108,7 @@ function CompanyPeek({ c, d, lookups, suppliers }) {
   const [proj, setProj] = useState('');
   const [itemId, setItemId] = useState('');
   const [due, setDue] = useState('');
+  const [emailing, setEmailing] = useState(false);
   const projectOf = ids => d.projects.get(d.items_.get(ids?.[0])?.projectId) || 'No project';
   const open = d.all.actions.filter(a => isOpenAction(a) && (a.companyIds || []).includes(c.id))
     .sort((a, b) => String(a.chaseBy || a.due || '9').localeCompare(String(b.chaseBy || b.due || '9')));
@@ -133,10 +135,18 @@ function CompanyPeek({ c, d, lookups, suppliers }) {
         </div>
         <span className="flex gap-2">
           <Link to={`/trackers/actions?company=${c.id}`} className="min-h-11 px-3 inline-flex items-center border border-line-strong text-text-2 no-underline font-mono text-[12px] uppercase tracking-[0.08em] hover:bg-surface-hi">Chase list · Excel</Link>
-          {c.email && <a href={`mailto:${c.email}`} className="min-h-11 px-3 inline-flex items-center border border-line-strong text-text-2 no-underline font-mono text-[12px] uppercase tracking-[0.08em] hover:bg-surface-hi">Email</a>}
+          <button type="button" onClick={() => setEmailing(true)} disabled={!open.length} title="Open items as a table to paste into an email" className="min-h-11 px-3 inline-flex items-center border border-accent text-accent bg-transparent font-mono text-[12px] uppercase tracking-[0.08em] cursor-pointer hover:bg-surface-hi disabled:opacity-40">Email supplier</button>
           <a href={c.url} target="_blank" rel="noreferrer" className="min-h-11 px-3 inline-flex items-center border border-line-strong text-text-2 no-underline font-mono text-[12px] uppercase tracking-[0.08em] hover:bg-surface-hi">Notion</a>
         </span>
       </div>
+
+      {emailing && (
+        <EmailTablePopup heading={c.title} email={c.email} contactName={c.contact} today={t} onClose={() => setEmailing(false)}
+          rows={groups.flatMap(([pname, rs]) => rs.map(a => ({
+            project: pname, item: d.items_.get(a.itemIds?.[0])?.title || '', title: a.title || '', party: a.contact || c.title,
+            raised: (a.received || a.createdAt || '').slice(0, 10), due: a.due || '', nextAction: a.nextAction || '',
+          })))} />
+      )}
 
       <div className="flex flex-wrap items-center gap-2 p-3 bg-surface border border-line">
         <input type="text" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add(); }} placeholder={`New chase with ${c.title}…`} aria-label="New chase" className={cx(ctl, 'flex-1 min-w-[240px]')} />
