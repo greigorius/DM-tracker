@@ -16,6 +16,8 @@ export const isOpenTodo = r => !r.archived && !isClosedTodoStatus(todoStatus(r))
 export const isDt = t => !t.archived && t.role === 'DT';
 export const isOverdue = (r, today) => !!r.end && r.end < today;
 export const fmtTodo = r => (r.number != null ? `TD-${String(r.number).padStart(3, '0')}` : '');
+// Actions & Info reference (Notion unique ID "Action ID", prefix ACT)
+export const fmtAction = a => (a?.number != null ? `ACT-${String(a.number).padStart(3, '0')}` : '');
 
 // Monday of the week containing `today` (ISO date).
 export function weekCommencing(today) {
@@ -64,7 +66,7 @@ function emailRows(dt, todos, actions) {
     hours: Number.isFinite(r.hours) ? r.hours : null, blocking: todoStatus(r) === 'Blocked', nextAction: null, itemIds: r.itemIds || [],
   }));
   const acts = actions.filter(a => isOpenDtAction(a, dt.id)).map(a => ({
-    kind: 'Action', id: a.id, title: a.title || '(no text)', ref: null, status: a.chaseStatus || 'Open', end: a.due || null,
+    kind: 'Action', id: a.id, title: a.title || '(no text)', ref: fmtAction(a), status: a.chaseStatus || 'Open', end: a.due || null,
     hours: null, blocking: !!a.blocks, nextAction: a.nextAction || null, itemIds: a.itemIds || [],
   }));
   return { tasks, acts };
@@ -111,7 +113,7 @@ export function buildDtEmail({ dt, todos = [], actions = [], itemsById, projects
     : shortDate(r.end));
   const statusCell = r => `<span style="color:${STATUS_COLOUR[r.status] || '#555555'};">${esc(r.status)}</span>${r.blocking ? ' <span style="color:#c0392b;font-weight:bold;">· Blocking</span>' : ''}`;
   const extraCell = r => (r.kind === 'Task' ? (r.hours != null ? `${r.hours} h` : '') : (r.nextAction ? `Next: ${esc(r.nextAction)}` : ''));
-  const titleCell = r => `${esc(r.title)}${r.ref && r.kind === 'Task' ? ` <span style="color:#999999;font-size:11px;">${esc(r.ref)}</span>` : ''}`;
+  const titleCell = r => `${r.ref ? `<span style="color:#555555;font-weight:bold;font-size:11px;white-space:nowrap;">${esc(r.ref)}</span> ` : ''}${esc(r.title)}`;
   const table = (cols, body) => `<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;width:100%;${font}">
 <thead><tr>${cols.map(([l, w]) => `<th width="${w}" style="${th}">${l}</th>`).join('')}</tr></thead>
 <tbody>
@@ -161,7 +163,7 @@ ${allHtml}
 <p style="margin:16px 0 0;font-size:12px;color:#888888;">If anything here is done, not needed or wrong, reply and let me know. If you need to verify anything, contact DM – Greig.</p>
 </div>`;
 
-  const line = r => `  - [${r.kind}] ${r.title}${r.ref && r.kind === 'Task' ? ` (${r.ref})` : ''} | ${r.status}${r.blocking ? ' | BLOCKING' : ''} | ${r.end ? shortDate(r.end) : 'no date'}${late(r) ? ` OVERDUE (${daysLate(r.end, today)} d)` : ''}${r.kind === 'Task' && r.hours != null ? ` | ${r.hours} h` : ''}${r.nextAction ? ` | Next: ${r.nextAction}` : ''}`;
+  const line = r => `  - [${r.kind}]${r.ref ? ` ${r.ref}` : ''} ${r.title} | ${r.status}${r.blocking ? ' | BLOCKING' : ''} | ${r.end ? shortDate(r.end) : 'no date'}${late(r) ? ` OVERDUE (${daysLate(r.end, today)} d)` : ''}${r.kind === 'Task' && r.hours != null ? ` | ${r.hours} h` : ''}${r.nextAction ? ` | Next: ${r.nextAction}` : ''}`;
   const tableLines = [
     summaryParts.join(' · '), '',
     'NEEDS ATTENTION',

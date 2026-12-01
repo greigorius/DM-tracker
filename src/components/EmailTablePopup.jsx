@@ -7,33 +7,35 @@ import { Button, cx, useToast } from './ui/index.js';
 import { useStored } from '../pages/brief/shared.jsx';
 import { EMAIL_COLUMNS, buildEmailTable, copyRich, ukDate } from '../lib/emailTable.js';
 
-const DEFAULT_COLS = 'item,title,raised,due,status';
+const DEFAULT_COLS = 'ref,item,title,raised,due,status';
+const FIXED = new Set(['ref', 'title']); // always in the table: the ref is how rows get referred to in replies
 
 /**
- * rows: { project, item, title, party, raised, due, nextAction }
+ * rows: { project, ref, item, title, party, raised, due, nextAction }
  * heading: who it's for (company / ball in court), shown in the pop-up and the title bar
  * email: optional address for "New email"
  * contactName: optional, for the greeting
  * showParty: start with the "With" column on (mixed companies)
+ * intro: optional greeting/intro text (defaults to the supplier wording)
  */
-export function EmailTablePopup({ rows, today, heading, email, contactName, showParty, onClose }) {
+export function EmailTablePopup({ rows, today, heading, email, contactName, showParty, intro: introText, onClose }) {
   const toast = useToast();
   const dialog = useRef(null);
   const [colsStored, setColsStored] = useStored('hub.emailTable.cols', DEFAULT_COLS);
   const [barOn, setBarOn] = useStored('hub.emailTable.bar', '1');
   const [wrapOn, setWrapOn] = useStored('hub.emailTable.wrap', '');
   const first = (contactName || '').trim().split(/\s+/)[0];
-  const [intro, setIntro] = useState(`${first ? `Hi ${first},` : 'Hi,'}\n\nPlease see below the items currently open with ${heading}. Could you come back to us on each by the date shown, or let us know if anything has already been sent over.`);
+  const [intro, setIntro] = useState(introText || `${first ? `Hi ${first},` : 'Hi,'}\n\nPlease see below the items currently open with ${heading}. Could you come back to us on each by the date shown, or let us know if anything has already been sent over.`);
   const [outro, setOutro] = useState('Kind regards,\nGreig');
 
   const columns = useMemo(() => {
     const set = new Set(String(colsStored || DEFAULT_COLS).split(',').filter(Boolean));
     if (showParty) set.add('party');
-    set.add('title');
+    FIXED.forEach(k => set.add(k));
     return EMAIL_COLUMNS.map(c => c.key).filter(k => set.has(k));
   }, [colsStored, showParty]);
   const toggleCol = k => {
-    if (k === 'title') return;
+    if (FIXED.has(k)) return;
     const set = new Set(String(colsStored || DEFAULT_COLS).split(',').filter(Boolean));
     if (columns.includes(k)) set.delete(k); else set.add(k);
     setColsStored([...set].join(','));
@@ -76,7 +78,7 @@ export function EmailTablePopup({ rows, today, heading, email, contactName, show
 
         <div className="flex flex-wrap items-center gap-1.5 px-4 py-2 border-b border-line">
           <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted mr-1">Columns</span>
-          {EMAIL_COLUMNS.map(c => <button key={c.key} type="button" aria-pressed={columns.includes(c.key)} onClick={() => toggleCol(c.key)} className={chip(columns.includes(c.key))} disabled={c.key === 'title'}>{c.label}</button>)}
+          {EMAIL_COLUMNS.map(c => <button key={c.key} type="button" aria-pressed={columns.includes(c.key)} onClick={() => toggleCol(c.key)} className={chip(columns.includes(c.key))} disabled={FIXED.has(c.key)}>{c.label}</button>)}
           <span className="mx-1 w-px h-6 bg-line" />
           <button type="button" aria-pressed={barOn === '1'} onClick={() => setBarOn(barOn === '1' ? '' : '1')} className={chip(barOn === '1')}>Title bar</button>
           <button type="button" aria-pressed={wrap} onClick={() => setWrapOn(wrap ? '' : '1')} className={chip(wrap)}>Greeting &amp; sign-off</button>

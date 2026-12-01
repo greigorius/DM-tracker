@@ -51,3 +51,11 @@ test('text carries its own colour so it survives pasting', () => {
   const cells = html.match(/<t[dh][^>]*>(.*?)<\/t[dh]>/g);
   assert.ok(cells.every(c => /<t[dh][^>]*><font /.test(c)));
 });
+
+test('Ref column: bold, first, and in the plain text', () => {
+  const r = [{ project: 'P', ref: 'ACT-042', item: 'Suffix 112', title: 'Lead time', due: '' }];
+  const { html, text } = buildEmailTable({ rows: r, columns: ['ref', 'item', 'title'], today });
+  assert.ok(html.indexOf('ACT-042') < html.indexOf('Lead time'));
+  assert.match(html, />Ref</);
+  assert.match(text, /ACT-042 {2}Suffix 112 — Lead time/);
+});

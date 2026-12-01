@@ -267,6 +267,7 @@ export const mappers = {
   actions: page => ({
     ...base(page),
     title: v(page, 'Note'),
+    number: v(page, 'Action ID'), // ACT-n reference
     type: v(page, 'Type') || 'Action',
     bic: party(v(page, 'Ball in Court')),
     due: day(v(page, 'Due')),
