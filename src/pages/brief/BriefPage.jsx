@@ -11,7 +11,10 @@ import { useSnapshots, useBootstrap, useUpdateRecord } from '../../hooks/hub.js'
 import { addDays, isOpenRfi, isOpenAction, DONE_ITEM_STATUSES } from '../../../hub-core/derive.js';
 import { rfiHolds, variationHolds } from '../../../netlify/functions/_statusRules.js';
 import { vcPauses } from '../../../hub-core/item-bic.js';
-import { fmtDay, useStored, latestSubmissions } from './shared.jsx';
+import { fmtDay, useStored, latestSubmissions, groupOf } from './shared.jsx';
+import { fmtAction } from '../../../hub-core/team.js';
+import { EmailTablePopup } from '../../components/EmailTablePopup.jsx';
+import { Copy } from 'lucide-react';
 
 const VIEWS = [{ id: 'day', label: 'My day' }, { id: 'moves', label: 'Latest movements' }];
 const SPANS = [1, 3, 7, 14];
@@ -45,18 +48,20 @@ function useBriefModel(d, todo, events, project) {
       return { itemId, item, project: proj(itemId), text: [r.title, item, proj(itemId), ...extra].filter(Boolean).join(' ').toLowerCase() };
     };
     const who = a => sup.get(a.companyIds?.[0]) || d.personName(a.personIds?.[0]) || a.contact || '';
+    // Actions show their ACT-nnn ref in front of the text (and it's searchable)
+    const reffed = a => ({ ...a, title: [fmtAction(a), a.title || '(no text)'].filter(Boolean).join(' · ') });
 
     // ── My day ──
     const soon = addDays(t, 2);
     const open = d.openActions;
     const mine = open.filter(a => a.bic === 'DM');
     const day = {
-      overdue: mine.filter(a => a.due && a.due < t).map(a => ({ ...a, hub: hubTo(a.id), ...base(a, a.itemIds), when: a.due })),
-      dueSoon: mine.filter(a => a.due && a.due >= t && a.due <= soon).map(a => ({ ...a, hub: hubTo(a.id), ...base(a, a.itemIds), when: a.due })),
+      overdue: mine.filter(a => a.due && a.due < t).map(reffed).map(a => ({ ...a, hub: hubTo(a.id), ...base(a, a.itemIds), when: a.due })),
+      dueSoon: mine.filter(a => a.due && a.due >= t && a.due <= soon).map(reffed).map(a => ({ ...a, hub: hubTo(a.id), ...base(a, a.itemIds), when: a.due })),
       reviews: latestSubmissions(d.submissions).filter(x => x.bic === 'DM' && x.status !== 'Complete')
         .map(x => ({ ...x, ...base(x, x.itemIds, (x.drawingIds || []).map(id => drawingNo.get(id))), when: x.bicSince || x.createdAt?.slice(0, 10) })),
       chases: open.filter(a => a.bic && a.bic !== 'DM' && ((a.chaseBy && a.chaseBy <= t) || (a.due && a.due < t)))
-        .map(a => ({ ...a, hub: hubTo(a.id), ...base(a, a.itemIds, [who(a), a.bic]), who: who(a), when: a.chaseBy && a.chaseBy <= t ? a.chaseBy : a.due })),
+        .map(reffed).map(a => ({ ...a, hub: hubTo(a.id), ...base(a, a.itemIds, [who(a), a.bic]), who: who(a), when: a.chaseBy && a.chaseBy <= t ? a.chaseBy : a.due })),
       tasks: todo.filter(x => !x.archived && !x.done && inScope(x.itemIds) && ((x.end && x.end <= soon) || x.status === 'Blocked'))
         .map(x => ({ ...x, hub: hubTo(x.id), ...base(x, x.itemIds, [d.personName(x.personIds?.[0])]), who: d.personName(x.personIds?.[0]) || 'Unassigned', when: x.end })),
       rfis: d.rfis.filter(r => isOpenRfi(r) && ((r.due && r.due < t) || r.status === 'Raise'))
@@ -70,7 +75,7 @@ function useBriefModel(d, todo, events, project) {
     const late = () => ''; // lateness shows as its own red flag
     const rfiRef = r => `RFI-${String(r.number ?? '?').padStart(3, '0')}`;
     const tdRef = x => (x.number != null ? `TD-${String(x.number).padStart(3, '0')}` : 'Task');
-    const recA = a => ({ id: a.id, hub: a.type === 'Note' ? null : hubTo(a.id), kind: 'Action', ref: a.blocks ? 'Blocks' : 'Action', text: a.title || '(no text)', url: a.url,
+    const recA = a => ({ id: a.id, hub: a.type === 'Note' ? null : hubTo(a.id), kind: 'Action', ref: fmtAction(a) || 'Action', blocks: !!a.blocks, text: a.title || '(no text)', url: a.url,
       who: [a.bic, who(a), a.contact && sup.get(a.companyIds?.[0]) ? a.contact : null].filter(Boolean).join(' · '), when: a.due && `due ${fmtDay(a.due)}${late(a.due)}`, late: !!(a.due && a.due < t) });
     const recR = r => ({ id: r.id, kind: 'RFI', ref: rfiRef(r), text: r.title || '', url: r.url, who: [r.status, r.tbcBy && `TBC ${r.tbcBy}`].filter(Boolean).join(' · '),
       when: r.due ? `due ${fmtDay(r.due)}${late(r.due)}` : 'no response date', late: !!(r.due && r.due < t), stop: r.stopsWork });
@@ -164,7 +169,29 @@ function useBriefModel(d, todo, events, project) {
     for (const x of d.activity) if (x.source !== 'A&I') push('log', x.at, x, x.itemIds, x.title || '');
     const seen = new Set();
     const moves = mv.filter(m => !seen.has(m.id) && seen.add(m.id)).sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    return { day, moves };
+    // Copy table rows per chase group (ext / int): open actions (ACT ref; blocking
+    // ones flagged) plus the RFIs and variations that are holding an item.
+    const pname = ids => proj(ids?.[0]) || 'No project';
+    const iname = ids => items.get(ids?.[0])?.title || '';
+    const copy = { ext: [], int: [] };
+    const put = (grp, row) => { if (copy[grp]) copy[grp].push(row); };
+    for (const a of openActs) {
+      if (!inScope(a.itemIds) || a.type === 'Note') continue;
+      put(groupOf(a.bic), { project: pname(a.itemIds), ref: fmtAction(a), item: iname(a.itemIds), title: `${a.blocks ? 'BLOCKING — ' : ''}${a.title || '(no text)'}`,
+        party: [a.bic, who(a)].filter(Boolean).join(' · '), raised: (a.received || a.createdAt || '').slice(0, 10), due: a.due || '', nextAction: a.nextAction || '' });
+    }
+    for (const x of openRfis) {
+      if (!inScope(x.itemIds) || !holdsR(x)) continue;
+      put(groupOf(x.tbcBy), { project: pname(x.itemIds), ref: rfiRef(x), item: iname(x.itemIds), title: `BLOCKING — ${x.title || ''}${x.stopsWork ? ' (stop work)' : ''}`,
+        party: x.tbcBy || '', raised: x.raised || (x.createdAt || '').slice(0, 10), due: x.due || '', nextAction: '' });
+    }
+    for (const v of d.variations) {
+      if (v.archived || !inScope(v.itemIds) || !holdsV(v)) continue;
+      put(groupOf(v.bic), { project: pname(v.itemIds), ref: v.code || 'VC', item: iname(v.itemIds), title: `BLOCKING — ${v.title || ''}`,
+        party: v.bic || '', raised: v.requested || '', due: '', nextAction: v.status || '' });
+    }
+    for (const k of Object.keys(copy)) copy[k].sort((a, b) => a.project.localeCompare(b.project, undefined, { numeric: true }) || (a.due || '9').localeCompare(b.due || '9'));
+    return { day, moves, copy };
   }, [d, todo, events, project]);
 }
 
@@ -218,6 +245,7 @@ export default function BriefPage() {
   const [span, setSpan] = useStored('hub.brief2.span', '3');
   const [kinds, setKinds] = useState('');
   const [q, setQ] = useState('');
+  const [copying, setCopying] = useState(null); // 'ext' | 'int'
   const dd = useMemo(() => ({ ...d, all: { ...d.all, suppliers: snaps.suppliers } }), [d, snaps.suppliers]);
   const m = useBriefModel(dd, snaps.todo, boot?.justLogged || [], project);
   if (d.isPending) return <Card className="p-4"><SkeletonRows rows={10} /></Card>;
@@ -241,11 +269,21 @@ export default function BriefPage() {
           ))}
         </div>
         <span className="ml-auto flex flex-wrap items-center gap-2">
-          <SearchBox value={q} onChange={setQ} placeholder="Item, drawing no., DT, supplier" />
+          {[['ext', 'External'], ['int', 'Internal']].map(([k, l]) => (
+            <button key={k} type="button" onClick={() => setCopying(k)} disabled={!m.copy[k].length} title={`Open ${l.toLowerCase()} actions and blockers as a table to paste into an email`}
+              className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong text-text-2 bg-transparent font-mono text-[12px] uppercase tracking-[0.08em] cursor-pointer hover:bg-surface-hi disabled:opacity-40">
+              <Copy size={14} aria-hidden="true" /> {l} · {m.copy[k].length}
+            </button>
+          ))}
+          <SearchBox value={q} onChange={setQ} placeholder="Item, drawing no., DT, supplier, ACT-…" />
           <Link to="/brief/classic" className="min-h-11 px-3 inline-flex items-center font-mono text-[12px] text-muted no-underline hover:text-text-2">Classic brief →</Link>
         </span>
       </div>
 
+      {copying && (
+        <EmailTablePopup heading={copying === 'ext' ? 'External' : 'Internal'} today={t} showParty rows={m.copy[copying]} onClose={() => setCopying(null)}
+          intro={`Hi all,\n\nPlease see below the open actions and blockers currently with ${copying === 'ext' ? 'external parties' : 'internal teams'}. Could you come back on each by the date shown, quoting the ref.`} />
+      )}
       {view === 'day' ? (
         <>
           <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-[13px] text-muted">
@@ -278,7 +316,7 @@ export default function BriefPage() {
                           <span className={cx('font-mono text-[11px] uppercase tracking-[0.08em]', gr.tag ? 'text-text-2' : 'text-danger')}>{gr.label}</span>
                           {gr.recs.length ? gr.recs.map(x => (
                             <span key={x.id} className="grid grid-cols-[minmax(84px,auto)_minmax(0,1fr)] gap-2 text-[13px] items-baseline">
-                              <Badge tone={x.kind === 'RFI' ? 'info' : x.kind === 'Task' ? 'ok' : x.kind === 'Variation' ? 'accent' : x.ref === 'Blocks' ? 'danger' : 'muted'} className="justify-center">{x.ref}</Badge>
+                              <Badge tone={x.kind === 'RFI' ? 'info' : x.kind === 'Task' ? 'ok' : x.kind === 'Variation' ? 'accent' : x.blocks ? 'danger' : 'muted'} className="justify-center">{x.ref}</Badge>
                               <span className="min-w-0">
                                 <RecLink to={x.hub} url={x.url} className="text-text no-underline hover:underline">{x.text}</RecLink>
                                 <span className="font-mono text-[11px] text-muted">{[x.who, x.when].filter(Boolean).map(v => ` · ${v}`).join('')}</span>

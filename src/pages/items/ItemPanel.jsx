@@ -18,7 +18,7 @@ import { Responsible } from '../actions/Responsible.jsx';
 import { bicSet } from '../actions/party.js';
 import { useActiveMeeting } from '../meetings/useMeeting.js';
 
-import { TODO_STATUSES } from '../../../hub-core/team.js';
+import { TODO_STATUSES, fmtAction } from '../../../hub-core/team.js';
 const has = (ids, id) => (ids || []).some(x => bare(x) === bare(id));
 
 function Section({ title, count, children, right }) {
@@ -114,6 +114,7 @@ export function ActionRow({ a, itemId, lookups, today, team, suppliers }) {
           className={cx('shrink-0 min-h-7 px-2 border font-mono text-[11px] cursor-pointer bg-transparent', isNote ? 'border-line-strong text-muted' : 'border-accent text-accent')}>
           {isNote ? 'Note' : 'Action'}
         </button>
+        {fmtAction(a) && <span className="shrink-0 font-mono text-[12px] text-text-2 whitespace-nowrap">{fmtAction(a)}</span>}
         <InlineText key={`${a.id}:${a.title}`} value={a.title} label="Text" onSave={t => save(a.id, { title: t })} />
       </span>
       <span className="flex flex-wrap items-center gap-2 font-mono text-[12px] text-muted">

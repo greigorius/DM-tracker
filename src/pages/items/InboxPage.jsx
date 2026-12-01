@@ -15,6 +15,7 @@ import { coordIndex } from './coordination.js';
 import { inboxRecords, filedToday, INBOX_DBS, FIELD_LABEL } from './inbox.js';
 import { Responsible } from '../actions/Responsible.jsx';
 import { bicSet } from '../actions/party.js';
+import { fmtAction } from '../../../hub-core/team.js';
 
 // Selects share the row and shrink to fit, so every control stays on one line
 const FIT = 'flex-1 basis-[140px] min-w-0 !max-w-none';
@@ -24,7 +25,7 @@ const MISS = '!border-danger';
 const KIND_TONE = { Action: 'accent', Note: 'muted', RFI: 'info', Variation: 'accent', 'To-do': 'ok' };
 const byName = (a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true });
 const labelOf = ({ kind, row }) => (kind === 'RFI' ? `RFI-${String(row.number ?? '?').padStart(3, '0')} ${row.title || ''}`
-  : kind === 'Variation' ? [row.code, row.title].filter(Boolean).join(' ') : row.title) || '(no text)';
+  : kind === 'Variation' ? [row.code, row.title].filter(Boolean).join(' ') : kind === 'Action' ? [fmtAction(row), row.title].filter(Boolean).join(' ') : row.title) || '(no text)';
 
 function InlineText({ value, onSave }) {
   const [v, setV] = useState(value || '');
@@ -84,6 +85,7 @@ function InboxRow({ rec, d, coord, projectOptions, lookups, people, suppliers, s
           <button type="button" onClick={() => save(kind === 'Note' ? { type: 'Action', ...(!row.bic && { bic: 'DM' }) } : { type: 'Note' })} title={kind === 'Note' ? 'Make this an action' : 'Make this a note'}
             className={cx('shrink-0 min-h-7 px-2 border font-mono text-[11px] cursor-pointer bg-transparent', kind === 'Note' ? 'border-line-strong text-muted' : 'border-accent text-accent')}>{kind}</button>
         ) : <Badge tone={KIND_TONE[kind]}>{kind}</Badge>}
+        {kind === 'Action' && fmtAction(row) && <span className="font-mono text-[12px] text-text-2 whitespace-nowrap">{fmtAction(row)}</span>}
         {isAction || db === 'todo'
           ? <InlineText key={`${row.id}:${row.title}`} value={row.title} onSave={t => save({ title: t })} />
           : <a href={row.url} target="_blank" rel="noreferrer" className="flex-1 min-w-[240px] text-[14px] text-text no-underline hover:underline">{labelOf(rec)}</a>}
