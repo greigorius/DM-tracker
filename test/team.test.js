@@ -70,6 +70,12 @@ test('email: all open to-dos and the DT\'s open actions, no date window', () => 
   assert.doesNotMatch(e.html, />done<|dropped|act-closed|act-nr|act-moved|act-note|act-dm|act-theirs/);
   assert.ok(e.html.indexOf('Suffix 200') < e.html.lastIndexOf('Suffix 110'), 'item with the earliest date first');
   assert.match(e.text, /\[Action\] act-mine/);
+  // Copy table: the tables without the greeting
+  assert.doesNotMatch(e.tableHtml, /Hi Jordan/);
+  assert.match(e.tableHtml, /Needs attention/);
+  assert.match(e.tableHtml, /act-mine/);
+  assert.match(e.tableHtml, /contact DM – Greig/);
+  assert.doesNotMatch(e.tableText, /Hi Jordan/);
 });
 
 test('no hours anywhere → no hours total', () => {

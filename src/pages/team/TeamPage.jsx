@@ -194,7 +194,7 @@ export default function TeamPage() {
       <ToolbarButton aria-pressed={overdueOnly} onClick={() => setOverdueOnly(v => !v)} className={overdueOnly ? 'border-danger text-danger' : ''}>Overdue only</ToolbarButton>
       <span className="ml-auto font-mono text-[12px] text-muted">{rows.length} shown</span>
       <ExportButton filename="team-todos.csv" columns={columns} rows={rows} />
-      <ToolbarButton onClick={() => setPreview({ dtIds: null })} className="border-accent text-accent"><Mail size={14} aria-hidden="true" /> Preview &amp; send all</ToolbarButton>
+      <ToolbarButton onClick={() => setPreview({ dtIds: null })} className="border-accent text-accent"><Mail size={14} aria-hidden="true" /> DT emails</ToolbarButton>
     </>
   );
 
@@ -225,7 +225,7 @@ export default function TeamPage() {
                 {groupBy === 'dt' && g.person && <Badge tone="muted">{hrs(g.est)} h{Number.isFinite(cap) ? ` / ${cap} h wk` : ''}</Badge>}
               </>}
               actions={groupBy === 'dt' && g.person && isDt(g.person) && (
-                <ToolbarButton onClick={() => setPreview({ dtIds: [g.key] })} className="min-h-9"><Mail size={13} aria-hidden="true" /> Preview &amp; send</ToolbarButton>
+                <ToolbarButton onClick={() => setPreview({ dtIds: [g.key] })} className="min-h-9"><Mail size={13} aria-hidden="true" /> Email table</ToolbarButton>
               )}
             >
               <DataTable columns={columns} rows={g.rows} initialSort={{ key: 'end', dir: 'asc' }} />
