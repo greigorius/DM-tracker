@@ -16,7 +16,7 @@ import { ItemPosition, PositionSummary } from './ItemPosition.jsx';
 import { FixCard } from './FixCard.jsx';
 import { Duplicates, useDuplicatePairs } from './Duplicates.jsx';
 import { duplicateIds } from '../../../hub-core/duplicates.js';
-import { teamErrorCount } from '../../../hub-core/team.js';
+import { teamErrorCount, fmtAction } from '../../../hub-core/team.js';
 import { groupOf, ageDays, fmtDay, bicTone, extendDue, BICS, ACTIVE_ITEM_STATUSES, latestSubmissions } from './shared.jsx';
 
 const TABS = [
@@ -261,7 +261,7 @@ function Row({ kind, row, d, open, onToggle, selected, onSelect, drafts, lookups
   const t = d.today;
   let title, meta, side;
   if (kind === 'action') {
-    title = row.title; meta = [d.itemName(row.itemIds) || 'No item', d.personName(row.personIds[0]), row.source];
+    title = [fmtAction(row), row.title].filter(Boolean).join(' · '); meta = [d.itemName(row.itemIds) || 'No item', d.personName(row.personIds[0]), row.source];
     side = <>{dupe && <Link to="?tab=dupes" className="no-underline" title="Looks like another open action — review in Duplicates"><Badge tone="info">Possible duplicate</Badge></Link>}{row.bic ? <Badge tone={bicTone(row.bic)}>{row.bic}</Badge> : <Badge tone="danger">Unfiled</Badge>}{row.due && <Badge tone={row.due < t ? 'danger' : 'muted'}>{fmtDay(row.due)}</Badge>}<span className="font-mono text-[12px] text-muted sm:w-10 sm:text-right">{ageDays(row.received || row.createdAt, t)}d</span></>;
   } else if (kind === 'item') {
     const others = d.drawnBy(row.id).filter(id => !row.dtIds.includes(id));
