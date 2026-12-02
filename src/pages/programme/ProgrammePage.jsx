@@ -2,6 +2,7 @@
 //   Review   (landing) items grouped by what they need from you
 //   Table    one row per item, stage by stage
 //   Timeline client reviews on a date axis
+//   Release  every submission by date — passed (issued / not recorded) and upcoming
 // One Filter and one Export cover every tab; ⚙ holds periods, minimums and
 // writing Adj dates to Notion. Dates are calculated in the browser from the
 // cached snapshots — the same engine and inputs the server writes from.
@@ -22,6 +23,7 @@ import { Menu, MenuItem, MenuLabel, Legend } from './parts.jsx';
 import { ReviewTab } from './ReviewTab.jsx';
 import { TableTab } from './TableTab.jsx';
 import { TimelineTab } from './TimelineTab.jsx';
+import { ReleaseTab } from './ReleaseTab.jsx';
 import { SettingsPanel } from './SettingsPanel.jsx';
 
 const store = {
@@ -33,7 +35,7 @@ function useStored(key, initial) {
   return [v, x => { setV(x); store.set(key, x); }];
 }
 
-const TABS = [{ id: 'review', label: 'Review' }, { id: 'table', label: 'Table' }, { id: 'timeline', label: 'Timeline' }];
+const TABS = [{ id: 'review', label: 'Review' }, { id: 'table', label: 'Table' }, { id: 'timeline', label: 'Timeline' }, { id: 'release', label: 'Release' }];
 const SHOW = [
   { value: 'all', label: 'All items', test: () => true },
   { value: 'attention', label: 'Needs attention', test: i => ['fix', 'challenge', 'check'].includes(i.group) },
@@ -72,10 +74,12 @@ export default function ProgrammePage() {
     .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true })), [raw, titleOf]);
   const showTest = SHOW.find(s => s.value === show)?.test || SHOW[0].test;
   const needle = q.trim().toLowerCase();
+  // Release keeps complete items so their issued history stays on the date line
+  const keepIdle = hideIdle !== '1' || tab === 'release';
   const items = useMemo(() => all.filter(i => showTest(i)
-    && (hideIdle !== '1' || i.group !== 'idle')
+    && (keepIdle || i.group !== 'idle')
     && (stage === 'any' || stageNow(i) === stage)
-    && (!needle || i.name.toLowerCase().includes(needle) || i.drawings.dwgs.some(d => (d.no || '').toLowerCase().includes(needle)))), [all, showTest, hideIdle, stage, needle]);
+    && (!needle || i.name.toLowerCase().includes(needle) || i.drawings.dwgs.some(d => (d.no || '').toLowerCase().includes(needle)))), [all, showTest, keepIdle, stage, needle]);
   const reviewCount = all.filter(i => ATTENTION.has(i.group)).length;
   const filterCount = (show !== 'all') + (stage !== 'any') + (hideIdle !== '1');
 
@@ -171,7 +175,7 @@ export default function ProgrammePage() {
               <input type="checkbox" checked={hideIdle === '1'} onChange={e => setHideIdle(e.target.checked ? '1' : '0')} className="w-[18px] h-[18px] accent-[var(--color-accent)]" />
               Hide complete, omitted and unprogrammed
             </label>
-            <span className="px-4 pb-3 text-[12px] text-muted">Applies to Review, Table and Timeline.</span>
+            <span className="px-4 pb-3 text-[12px] text-muted">Applies to Review, Table and Timeline. Release always keeps complete items so passed issues show.</span>
             {filterCount > 0 && <MenuItem onClick={() => { setShow('all'); setStage('any'); setHideIdle('1'); }}>Clear filters</MenuItem>}
           </Menu>
           <Menu label={exporting ? 'Exporting…' : 'Export'} primary icon={<Download size={14} aria-hidden="true" />} width={320}>
@@ -200,6 +204,7 @@ export default function ProgrammePage() {
       {isPending ? <Card className="p-4"><SkeletonRows rows={8} /></Card>
         : tab === 'review' ? <ReviewTab items={items} today={today} selected={selected} onSelect={select} projectName={project?.title} />
           : tab === 'table' ? <TableTab items={items} today={today} grouped={!projectId} projectTitle={titleOf} onOpenReview={openReview} />
+            : tab === 'release' ? <ReleaseTab items={items} today={today} grouped={!projectId} projectTitle={titleOf} onOpenReview={openReview} />
             : <TimelineTab items={items} today={today} selected={selected} onSelect={select} projectName={project?.title} />}
 
       {settings && <SettingsPanel key={projectId} project={project} projectId={projectId} titleOf={titleOf} onClose={() => setSettings(false)} />}

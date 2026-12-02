@@ -9,7 +9,7 @@
 //   na        stage skipped (No Client Approval items have no S4 / S5)
 // Shared by the Release tab and its Excel export.
 // ─────────────────────────────────────────────────────────────────────────────
-import { toDate, constrLabel } from './schedule.js';
+import { toDate, toISO, constrLabel } from './schedule.js';
 
 export const RELEASE_STAGES = [
   { key: 's4',  label: 'S4 Submission',  mdsKey: 'sub1ActDate', adj: c => c.sub1A, ncaSkip: true },
@@ -37,4 +37,41 @@ export function releaseRow(row, c) {
     dwgCount: row.mdsDwgCount ?? 0,
     stages: Object.fromEntries(RELEASE_STAGES.map(st => [st.key, releaseStage(row, c, st)])),
   };
+}
+
+// ── Release events ───────────────────────────────────────────────────────────
+// One event per item × stage with a submission date, split around today:
+//   issued   every drawing submitted → the recorded (actual) date
+//   overdue  date has passed and not (fully) recorded
+//   due      today or later — forecast, client programme date or reissue
+// `items` are Programme item views ({ id, name, projectId, dwgFirst, dwgCount,
+// stages, entry: { row, c } }). Sorted by date, then item name.
+export function releaseEvents(items, today) {
+  const out = [];
+  for (const i of items) {
+    const { row, c } = i.entry;
+    for (const st of RELEASE_STAGES) {
+      const r = releaseStage(row, c, st);
+      if (!r.date || r.state === 'na' || r.state === 'none') continue;
+      const date = toISO(r.date);
+      const view = i.stages?.find(s => s.key === st.key);
+      const status = r.state === 'done' ? 'issued' : date < today ? 'overdue' : 'due';
+      out.push({
+        id: `${i.id}:${st.key}`, itemId: i.id, name: i.name, projectId: i.projectId,
+        stage: st.key, stageLabel: view?.label || st.label.replace(' Submission', ''),
+        date, status, reissue: r.state === 'reissue',
+        kind: r.state === 'done' ? 'act' : view?.sub?.kind === 'prog' ? 'prog' : 'fc',
+        issued: r.state === 'progress' ? { done: r.done, n: r.n } : null,
+        dwgFirst: i.dwgFirst || null, dwgCount: i.dwgCount || 0,
+      });
+    }
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date) || (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }));
+}
+
+// Monday of the week an ISO date falls in (ISO yyyy-mm-dd)
+export function weekOf(isoDate) {
+  const d = toDate(isoDate);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return toISO(d);
 }
