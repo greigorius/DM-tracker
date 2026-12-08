@@ -102,3 +102,16 @@ test('a track with rows but no drawings is flagged for Fix, not forecast; "Main"
   assert.equal(cleanTrackName(' main '), '');
   assert.equal(cleanTrackName('Access'), 'Access');
 });
+
+import { nextSubmission, DESIGN_CLOSED } from '../hub-core/programme/dates-view.js';
+
+test('next submission: earliest unissued submission across tracks', () => {
+  const s = snaps();
+  const ctx = programmeContext(s);
+  const views = datesItemViews(ctx, [s.tasks[0]], TODAY);
+  const n = nextSubmission(views, TODAY);
+  const all = views.flatMap(v => v.stages.filter(x => !x.na && x.state !== 'closed').map(x => x.sub.date)).sort();
+  assert.equal(n.date, all[0]);
+  assert.equal(nextSubmission([], TODAY), null);
+  assert.ok(DESIGN_CLOSED.test('In Production') && DESIGN_CLOSED.test('Design Complete') && !DESIGN_CLOSED.test('In Progress'));
+});

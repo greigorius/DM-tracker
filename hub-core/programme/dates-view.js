@@ -245,3 +245,24 @@ export function timelineRowsFromViews(views, tasksById, today) {
     };
   });
 }
+
+// ── Next submission (Team page) ──────────────────────────────────────────────
+// Statuses from production on: design is complete, so the item counts as closed for the team.
+export const DESIGN_CLOSED = /^(design complete|in production|in manufacture|on site|close out|pc approved|complete)$/i;
+
+/**
+ * The next submission still to go for an item, across its tracks: the earliest unissued
+ * (or reissue) submission. A date already passed is returned too (late: true) — it's the
+ * one still owed. { label, date, late, pinned, track } or null.
+ */
+export function nextSubmission(views, today) {
+  let best = null;
+  for (const v of views) {
+    for (const s of v.stages || []) {
+      if (s.na || s.state === 'closed' || s.noForecast || !s.sub?.date) continue;
+      const c = { label: `${s.label}${s.state === 'pending' ? ' reissue' : ''}`, date: s.sub.date, late: s.sub.date < today, pinned: s.sub.kind === 'manual', track: v.track || '', issued: s.issued || null };
+      if (!best || c.date < best.date) best = c;
+    }
+  }
+  return best;
+}
