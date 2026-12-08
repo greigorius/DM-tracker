@@ -199,3 +199,41 @@ export function timelineForecasts(views) {
   }
   return out;
 }
+
+// ── Programme PDF / Item rows (TimelineReport, timelineXlsx) ─────────────────
+const dayDiff = (a, b) => Math.round((Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10)) - Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) / 86_400_000);
+const late = (d, today) => (d && d < today ? dayDiff(d, today) : 0);
+
+function reportStage(s, today) {
+  if (!s || s.na) return { na: true, sub: null, ret: null };
+  const closed = s.state === 'closed';
+  const sub = closed
+    ? { kind: 'act', date: s.sub.date }
+    : { kind: 'plan', date: s.sub.date, late: late(s.sub.date, today), reissue: s.state === 'pending', ...(s.issued ? { issued: s.issued.done, total: s.issued.n } : {}) };
+  const ret = s.appr.kind === 'act'
+    ? { kind: 'act', date: s.appr.date, grade: s.key === 'c01' ? 'Approved' : s.grade }
+    : { kind: 'plan', date: s.appr.date, late: late(s.appr.date, today), awaiting: closed };
+  return { sub, ret, reissue: s.state === 'pending' };
+}
+
+/**
+ * Report rows (same shape as timeline.js buildTimeline) from the Programme page views:
+ * one row per item track, every date exactly as the Programme tabs and Items page show it.
+ */
+export function timelineRowsFromViews(views, tasksById, today) {
+  return views.map(v => {
+    const t = tasksById.get(v.itemId) || {};
+    const by = Object.fromEntries((v.stages || []).map(s => [s.key, s]));
+    const blank = { sub: { kind: 'plan', date: null, late: 0 }, ret: { kind: 'plan', date: null, late: 0 } };
+    const stages = v.fc
+      ? { s4: reportStage(by.s4, today), s5: reportStage(by.s5, today), con: reportStage(by.c01, today) }
+      : { s4: v.nca ? { na: true } : blank, s5: v.nca ? { na: true } : blank, con: blank };
+    const cells = Object.values(stages).flatMap(s => [s.sub, s.ret]).filter(Boolean);
+    return {
+      id: v.id, itemId: v.itemId, url: v.url, title: v.name, projectId: v.projectId,
+      bic: t.bic, dtIds: t.dtIds || [], status: v.status, prd: v.nca, programmeDriven: false,
+      first: v.dwgFirst, count: v.dwgCount, drawings: [], stages,
+      overdue: cells.some(c => c.late > 0), awaiting: cells.some(c => c.awaiting),
+    };
+  });
+}

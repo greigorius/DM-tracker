@@ -13,8 +13,8 @@ import { PageShell, Card, SkeletonRows, cx, useToast } from '../../components/ui
 import { ToolbarSelect, SearchBox } from '../../components/ui/table.jsx';
 import { useProgramme } from '../../hooks/programme.js';
 import { RELEASE_STAGES, releaseRowFromView } from '../../../hub-core/programme/release.js';
-import { timelineForecasts } from '../../../hub-core/programme/dates-view.js';
-import { buildTimeline, STAGES } from '../../../hub-core/timeline.js';
+import { timelineRowsFromViews } from '../../../hub-core/programme/dates-view.js';
+import { STAGES } from '../../../hub-core/timeline.js';
 import { drawnByFor, drawnByIds } from '../../../hub-core/drawnBy.js';
 import { TimelineReport } from '../timeline/TimelineReport.jsx';
 import { printReport } from '../timeline/format.js';
@@ -94,14 +94,14 @@ export default function ProgrammePage() {
   // ── Exports ───────────────────────────────────────────────────────────────
   const name = project?.title || 'All live projects';
   const fileBase = `${name.replace(/[^\w-]+/g, '-')}_${today.slice(2).replace(/-/g, '')}`;
+  // Programme PDF / Item rows: built from the same views as the tabs (one row per item track)
   const timelineRows = useMemo(() => {
-    const ids = new Set(items.map(i => i.itemId));
-    const tasks = data.tasks.filter(t => ids.has(t.id));
+    const tasksById = new Map(data.tasks.map(t => [t.id, t]));
     const drawnBy = drawnByFor(data.submissions);
-    return buildTimeline({ items: tasks, drawings: data.drawings, projects, today, forecasts: timelineForecasts(items) })
-      .map(r => ({ ...r, drawnBy: drawnByIds(drawnBy, r.id) }))
+    return timelineRowsFromViews(items, tasksById, today)
+      .map(r => ({ ...r, drawnBy: drawnByIds(drawnBy, r.itemId) }))
       .sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true }));
-  }, [items, data.tasks, data.drawings, data.submissions, projects, today]);
+  }, [items, data.tasks, data.submissions, today]);
 
   const run = async (label, fn) => {
     setExporting(true);

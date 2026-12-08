@@ -69,3 +69,24 @@ test('a pin that can\'t be met goes to Challenge', () => {
   assert.equal(v.group, 'challenge');
   assert.ok(v.stages[2].conflict > 0 || v.stages.some(x => x.past));
 });
+
+import { timelineRowsFromViews } from '../hub-core/programme/dates-view.js';
+
+test('report rows carry exactly the view dates, one per track', () => {
+  const s = snaps();
+  const ctx = programmeContext(s);
+  const views = datesItemViews(ctx, s.tasks, TODAY);
+  const rows = timelineRowsFromViews(views, new Map(s.tasks.map(t => [t.id, t])), TODAY);
+  assert.equal(rows.length, views.length);
+  for (const [i, r] of rows.entries()) {
+    const v = views[i];
+    if (!v.fc) continue;
+    for (const [k, vk] of [['s4', 's4'], ['s5', 's5'], ['con', 'c01']]) {
+      const sv = v.stages.find(x => x.key === vk);
+      assert.equal(r.stages[k].sub.date, sv.sub.date);
+      assert.equal(r.stages[k].ret.date, sv.appr.date);
+    }
+  }
+  assert.equal(rows[0].stages.s4.sub.kind, 'act');
+  assert.equal(rows[1].title, '001 Desk · Late add');
+});
