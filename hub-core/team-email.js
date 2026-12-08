@@ -4,7 +4,7 @@
 import { getHubStore } from './store.js';
 import { readSnapshot } from './sync.js';
 import { londonToday } from './derive.js';
-import { buildDtEmail, isDt, isOpenDtAction, programmeChangesFor, dtItemsFor } from './team.js';
+import { buildDtEmail, isDt, isOpenDtAction, dtItemsFor } from './team.js';
 import { programmeContext } from './programme/item-forecast.js';
 import { datesItemViews } from './programme/dates-view.js';
 
@@ -30,10 +30,9 @@ async function render(dtIds) {
   const emails = [];
   const skipped = [];
   for (const dt of dts) {
-    const programme = programmeChangesFor(dt, { activity: s.activity, itemsById, drawings: s.drawings, today });
     const mineTasks = dtItemsFor(dt, { tasks: s.tasks, drawings: s.drawings }).map(x => itemsById.get(x.itemId));
     const items = dtItemsFor(dt, { tasks: mineTasks, drawings: s.drawings, views: datesItemViews(ctx, mineTasks, today) });
-    const e = buildDtEmail({ dt, todos: s.todo, actions: s.actions, programme, items, itemsById, projectsById, today });
+    const e = buildDtEmail({ dt, todos: s.todo, actions: s.actions, items, itemsById, projectsById, today });
     if (e.empty) skipped.push({ dtId: dt.id, name: dt.title });
     else emails.push(e);
   }

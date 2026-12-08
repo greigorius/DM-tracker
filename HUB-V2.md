@@ -175,3 +175,7 @@ Every programme date in the Hub now comes from one place: the Programme Dates en
 - Still on the old engine: ⚙ Programme settings' "Write Adj dates to Notion" (and `PROGRAMME_AUTO`) — to be retired; the periods there still drive both engines.
 - Tests: `test/programme-dates-view.test.js`, `test/release-events.test.js`.
 
+## Team page and DT email items (8 Dec 2026)
+- Team page (Workspace → Team): **Open items** first, sorted by next submission (earliest unissued / reissue submission across tracks, `nextSubmission` in dates-view.js; passed = red "late"); **Closed · design complete** (In Production and beyond, `DESIGN_CLOSED`) collapsed at the bottom. Omitted items aren't listed.
+- DT email: **Your items** table first (`dtItemsFor` in team.js): open items with DT start / DT delivery of current and upcoming stages only. Tasks and actions on closed items are left out. The **Programme changes** block was removed from the email (8 Dec).
+
