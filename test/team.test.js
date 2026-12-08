@@ -177,3 +177,15 @@ test('DT email leaves out tasks, actions and programme changes on closed items',
   assert.match(e.html, /todo 1/);
   assert.match(e.html, /todo 4/);
 });
+
+test('DT email filtered to one project: only rows and items on that project', () => {
+  const dt = { id: 'dt1', title: 'Sam B', role: 'DT' };
+  const itemsById = new Map([['a', { id: 'a', title: 'A item', status: 'In Progress', projectId: 'p1' }], ['b', { id: 'b', title: 'B item', status: 'In Progress', projectId: 'p2' }]]);
+  const todo = (id, item) => ({ id, title: `todo ${id}`, personIds: ['dt1'], status: 'Not Started', itemIds: item ? [item] : [] });
+  const items = [{ itemId: 'a', title: 'A item', projectId: 'p1', stages: [], noDates: true }, { itemId: 'b', title: 'B item', projectId: 'p2', stages: [], noDates: true }];
+  const e = buildDtEmail({ dt, todos: [todo('1', 'a'), todo('2', 'b'), todo('3', null)], items, itemsById, projectsById: new Map([['p1', '24-367 Obs Hall'], ['p2', '24-354 Aud']]), today: '2026-12-08', projectId: 'p1' });
+  assert.equal(e.meta.taskCount, 1);
+  assert.equal(e.meta.itemCount, 1);
+  assert.match(e.subject, /24-367 Obs Hall/);
+  assert.doesNotMatch(e.html, /B item|todo 2|todo 3/);
+});

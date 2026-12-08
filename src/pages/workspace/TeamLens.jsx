@@ -115,7 +115,7 @@ export default function TeamLens() {
             })}
           </nav>
           {sel && <PersonPeek key={sel.id} p={sel} d={d} todos={s.todo} lookups={lookups} people={people} suppliers={suppliers} project={project} onEmail={() => setEmail([sel.id])} />}
-          {email && <EmailPreview dtIds={email} onClose={() => setEmail(null)} />}
+          {email && <EmailPreview dtIds={email} projectId={project} projectName={project ? d.projects.get(project) : ''} onClose={() => setEmail(null)} />}
         </div>
       )}
     </WorkspaceShell>

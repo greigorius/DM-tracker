@@ -109,11 +109,18 @@ export function dtItemsFor(dt, { tasks = [], drawings = [], views = [] }) {
  * upcoming stages).
  * Returns { empty: true } when the DT has no open items, tasks or actions.
  */
-export function buildDtEmail({ dt, todos = [], actions = [], items = [], itemsById, projectsById, today, windowDays = EMAIL_WINDOW_DAYS }) {
+export function buildDtEmail({ dt, todos = [], actions = [], items: allItems = [], itemsById, projectsById, today, projectId = null, windowDays = EMAIL_WINDOW_DAYS }) {
   const windowEnd = addDays(today, windowDays);
   // Open items only: tasks and actions on items that are complete, in
   // production or later, or omitted are left out (rows with no item stay).
-  const itemOpen = ids => { const it = itemsById.get(ids?.[0]); return !it || isOpenItem(it); };
+  // With a project chosen (Team page filter) only rows on that project's items count.
+  const itemOpen = ids => {
+    const it = itemsById.get(ids?.[0]);
+    if (projectId) return !!it && it.projectId === projectId && isOpenItem(it);
+    return !it || isOpenItem(it);
+  };
+  const items = projectId ? allItems.filter(i => i.projectId === projectId) : allItems;
+  const projectName = projectId ? projectsById.get(projectId) || null : null;
   const rowsAll = emailRows(dt, todos, actions);
   const tasks = rowsAll.tasks.filter(r => itemOpen(r.itemIds));
   const acts = rowsAll.acts.filter(r => itemOpen(r.itemIds));
@@ -128,7 +135,7 @@ export function buildDtEmail({ dt, todos = [], actions = [], items = [], itemsBy
   const dueSoon = rows.filter(r => soon(r) && !late(r)).length;
   const est = hasHours(tasks) ? round1(sumHours(tasks)) : null;
   const first = (dt.title || '').split(/\s+/)[0] || 'there';
-  const subject = `Your tasks & actions — w/c ${longDate(weekCommencing(today))}`;
+  const subject = `Your tasks & actions${projectName ? ` — ${projectName}` : ''} — w/c ${longDate(weekCommencing(today))}`;
 
   // Items by earliest due; undated rows go last. Tasks before actions in an item.
   const kindOrder = r => (r.kind === 'Task' ? 0 : 1);
@@ -185,6 +192,7 @@ ${table([['Item', '40%'], ['Stage', '16%'], ['DT start', '20%'], ['DT delivery',
 <p style="margin:0 0 18px;"></p>` : '';
 
   const summaryParts = [
+    projectName,
     items.length ? `${items.length} open item${items.length === 1 ? '' : 's'}` : null,
     `${tasks.length} task${tasks.length === 1 ? '' : 's'}`,
     `${acts.length} action${acts.length === 1 ? '' : 's'}`,
@@ -206,7 +214,7 @@ ${allHtml}
 
   const html = `<div style="${font}">
 <p style="margin:0 0 10px;">Hi ${esc(first)},</p>
-<p style="margin:0 0 10px;">Here are your open items, tasks and actions.</p>
+<p style="margin:0 0 10px;">Here are your open items, tasks and actions${projectName ? ` on ${esc(projectName)}` : ''}.</p>
 <p style="margin:0 0 14px;padding:8px 10px;background:#f5f0e8;border-left:3px solid #e57c00;font-weight:bold;">${summaryParts.join(' &nbsp;·&nbsp; ')}</p>
 ${itemsHtml}<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
 ${urgentHtml}
@@ -227,7 +235,7 @@ ${allHtml}
     'If you need to verify anything, contact DM – Greig.',
   ];
   const tableText = tableLines.join('\n').trim();
-  const text = [`Hi ${first},`, '', 'Here are your open items, tasks and actions.', ...tableLines].join('\n').trim();
+  const text = [`Hi ${first},`, '', `Here are your open items, tasks and actions${projectName ? ` on ${projectName}` : ''}.`, ...tableLines].join('\n').trim();
 
   return {
     dtId: dt.id, name: dt.title, to: dt.email || null, subject, html, text, tableHtml, tableText,
