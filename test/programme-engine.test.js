@@ -28,30 +28,30 @@ t('forward chain from Date of Instruction', () => {
   assert.equal(iso(c.del2P),        '2026-12-03');           // +7 revision
   assert.equal(iso(c.sub2P),        '2026-12-08');           // +3 QA
   assert.equal(iso(c.s5ApprovalPlan),'2026-12-22');          // +10 review
-  assert.equal(iso(c.stCP),         '2026-12-29');           // +3 DT mobilisation over Christmas
-  assert.equal(iso(c.delCP),        '2027-01-04');           // +3 construction
-  assert.equal(iso(c.subCP),        '2027-01-07');           // +3 QA
-  assert.equal(iso(c.c01SignOffPlan),'2027-01-11');          // +2 sign off
-  assert.equal(iso(c.prodDateP),    '2027-02-09');           // +21 production pack
+  assert.equal(iso(c.stCP),         '2027-01-07');           // +3 DT mobilisation over the 23 Dec – 4 Jan shutdown
+  assert.equal(iso(c.delCP),        '2027-01-12');           // +3 construction
+  assert.equal(iso(c.subCP),        '2027-01-15');           // +3 QA
+  assert.equal(iso(c.c01SignOffPlan),'2027-01-19');          // +2 sign off
+  assert.equal(iso(c.prodDateP),    '2027-02-17');           // +21 production pack
   assert.equal(iso(c.prodDateAdj),  iso(c.prodDateP));       // no actuals / holds
   assert.equal(c.anchorType, 'instruction');
 });
 
 t('back-plan from target lands on the same start', () => {
-  const c = calcRow({ prodDate: '2027-02-09' }, proj, { today });
+  const c = calcRow({ prodDate: '2027-02-17' }, proj, { today });
   assert.equal(iso(c.instrPlan), '2026-10-05');
   assert.equal(iso(c.dtStart1Plan), '2026-10-19');
   assert.equal(c.floatDays, 0);
 });
 
 t('float: start + target, negative when late', () => {
-  const c = calcRow({ dateOfInstruction: '2026-10-05', prodDate: '2027-02-02' }, proj, { today });
+  const c = calcRow({ dateOfInstruction: '2026-10-05', prodDate: '2027-02-10' }, proj, { today });
   assert.equal(c.floatDays, -5);
 });
 
 t('1st DT Start (Plan) as start skips coordination', () => {
   const c = calcRow({ dtStart1PlanInput: '2026-10-19' }, proj, { today });
-  assert.equal(iso(c.prodDateP), '2027-02-09');
+  assert.equal(iso(c.prodDateP), '2027-02-17');
   assert.equal(c.anchorType, 'dtStart');
 });
 

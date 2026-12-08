@@ -72,15 +72,39 @@ function emailRows(dt, todos, actions) {
   return { tasks, acts };
 }
 
+export const PROGRAMME_TAG = '#programme';
+
+/**
+ * Programme revisions applied on the Items page (Activity Log, tag #programme) in the
+ * last `days`, for items this DT is on (item DT, or DT on one of its drawings).
+ * Newest first: [{ itemId, title, at, lines }].
+ */
+export function programmeChangesFor(dt, { activity = [], itemsById, drawings = [], today, days = EMAIL_WINDOW_DAYS }) {
+  const from = addDays(today, -days);
+  const bare = id => String(id || '').replace(/-/g, '');
+  const mine = new Set();
+  for (const it of itemsById.values()) if ((it.dtIds || []).includes(dt.id)) mine.add(bare(it.id));
+  for (const d of drawings) if (!d.archived && (d.dtIds || []).includes(dt.id)) for (const i of d.itemIds || []) mine.add(bare(i));
+  return activity
+    .filter(a => !a.archived && a.tag === PROGRAMME_TAG && String(a.at || '').slice(0, 10) >= from && (a.itemIds || []).some(i => mine.has(bare(i))))
+    .map(a => {
+      const itemId = a.itemIds.find(i => mine.has(bare(i)));
+      const lines = String(a.detail || '').split('\n\n')[0].split('\n').map(x => x.trim()).filter(Boolean);
+      return { itemId, title: itemsById.get(itemId)?.title || 'Item', at: String(a.at).slice(0, 10), lines: lines.length ? lines : [a.title || ''] };
+    })
+    .sort((a, b) => b.at.localeCompare(a.at));
+}
+
 /**
  * One DT's email. `todos` / `actions` are all rows; scope is applied here.
- * Returns { empty: true } when the DT has nothing open.
+ * `programme` = programmeChangesFor(...) rows, shown first as "Programme changes".
+ * Returns { empty: true } when the DT has nothing open and no programme changes.
  */
-export function buildDtEmail({ dt, todos = [], actions = [], itemsById, projectsById, today, windowDays = EMAIL_WINDOW_DAYS }) {
+export function buildDtEmail({ dt, todos = [], actions = [], programme = [], itemsById, projectsById, today, windowDays = EMAIL_WINDOW_DAYS }) {
   const windowEnd = addDays(today, windowDays);
   const { tasks, acts } = emailRows(dt, todos, actions);
   const rows = [...tasks, ...acts];
-  if (!rows.length) return { dtId: dt.id, empty: true };
+  if (!rows.length && !programme.length) return { dtId: dt.id, empty: true };
 
   const late = r => isOverdue(r, today);
   const soon = r => !!r.end && r.end <= windowEnd;
@@ -133,7 +157,13 @@ ${body}
     }).join('\n'),
   );
 
+  const progHtml = programme.length ? `<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Programme changes</p>
+${table([['Item', '28%'], ['Changed', '14%'], ['New dates', '58%']],
+    programme.map(p => `<tr><td style="${td}">${esc(p.title)}</td><td style="${td}white-space:nowrap;">${shortDate(p.at)}</td><td style="${td}">${p.lines.map(esc).join('<br>')}</td></tr>`).join('\n'))}
+<p style="margin:0 0 18px;"></p>` : '';
+
   const summaryParts = [
+    programme.length ? `${programme.length} programme change${programme.length === 1 ? '' : 's'}` : null,
     `${tasks.length} task${tasks.length === 1 ? '' : 's'}`,
     `${acts.length} action${acts.length === 1 ? '' : 's'}`,
     `${overdue} overdue`,
@@ -145,7 +175,7 @@ ${body}
   // "Copy table" puts on the clipboard to paste into an email written by hand.
   const tableHtml = `<div style="${font}">
 <p style="margin:0 0 14px;padding:8px 10px;background:#f5f0e8;border-left:3px solid #e57c00;font-weight:bold;">${summaryParts.join(' &nbsp;·&nbsp; ')}</p>
-<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
+${progHtml}<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
 ${urgentHtml}
 <p style="margin:18px 0 6px;font-weight:bold;font-size:14px;">Everything, by item</p>
 ${allHtml}
@@ -156,7 +186,7 @@ ${allHtml}
 <p style="margin:0 0 10px;">Hi ${esc(first)},</p>
 <p style="margin:0 0 10px;">Here are all your open tasks and actions.</p>
 <p style="margin:0 0 14px;padding:8px 10px;background:#f5f0e8;border-left:3px solid #e57c00;font-weight:bold;">${summaryParts.join(' &nbsp;·&nbsp; ')}</p>
-<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
+${progHtml}<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
 ${urgentHtml}
 <p style="margin:18px 0 6px;font-weight:bold;font-size:14px;">Everything, by item</p>
 ${allHtml}
@@ -166,6 +196,7 @@ ${allHtml}
   const line = r => `  - [${r.kind}]${r.ref ? ` ${r.ref}` : ''} ${r.title} | ${r.status}${r.blocking ? ' | BLOCKING' : ''} | ${r.end ? shortDate(r.end) : 'no date'}${late(r) ? ` OVERDUE (${daysLate(r.end, today)} d)` : ''}${r.kind === 'Task' && r.hours != null ? ` | ${r.hours} h` : ''}${r.nextAction ? ` | Next: ${r.nextAction}` : ''}`;
   const tableLines = [
     summaryParts.join(' · '), '',
+    ...(programme.length ? ['PROGRAMME CHANGES', ...programme.flatMap(p => [`  ${p.title} (changed ${shortDate(p.at)})`, ...p.lines.map(l => `    ${l}`)]), ''] : []),
     'NEEDS ATTENTION',
     ...(urgent.length ? urgent.map(r => `${line(r)} | ${itemLabel(r.itemIds)}`) : ['  Nothing overdue, blocking or due in the next two weeks.']), '',
     'EVERYTHING, BY ITEM',
@@ -177,7 +208,7 @@ ${allHtml}
 
   return {
     dtId: dt.id, name: dt.title, to: dt.email || null, subject, html, text, tableHtml, tableText,
-    meta: { taskCount: tasks.length, actionCount: acts.length, overdueCount: overdue, dueSoonCount: dueSoon, estHours: est },
+    meta: { programmeCount: programme.length, taskCount: tasks.length, actionCount: acts.length, overdueCount: overdue, dueSoonCount: dueSoon, estHours: est },
   };
 }
 

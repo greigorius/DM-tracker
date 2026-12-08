@@ -262,6 +262,8 @@ export const mappers = {
     c01: { submitted: day(v(page, 'C01 Submit Date (Actual)')), signOff: day(v(page, 'C01 Sign Off')) },
     prd: { status: v(page, 'PRD Status'), statusDate: day(v(page, 'PRD Status Date')), scheduled: day(v(page, 'Schedule Production (Actual)')) },
     holdNotes: v(page, 'Hold Notes'),
+    // Programme track (lane) within the item; '' = the item's main track
+    track: (v(page, 'Track') || '').trim(),
   }),
 
   actions: page => ({
@@ -337,6 +339,7 @@ export const mappers = {
   activity: page => ({
     ...base(page),
     title: v(page, 'Entry'),
+    detail: v(page, 'Detail'),
     tag: v(page, 'Tag'),
     source: v(page, 'Source'),
     itemIds: ids(page, 'Task'),
@@ -427,6 +430,13 @@ export const mappers = {
       sub: day(v(page, 'Actual Submission')), appr: day(v(page, 'Actual Approval')), grade: v(page, 'Actual Grade'),
     },
     installOverride: day(v(page, 'Install Override')),
+    // DM inputs set on the Items page (forecast.js): a pinned submission / production date,
+    // a fixed DT start, an expected return date
+    track: (v(page, 'Track') || '').trim(), // '' = the item's main track
+    pinSub: day(v(page, 'Pinned Submission')),
+    reDtDays: v(page, 'Reissue DT Days') ?? null,
+    ovStart: day(v(page, 'Override DT Start')),
+    ovAppr: day(v(page, 'Override Approval')),
     coordDays: v(page, 'Coord Days'),
     accReviewDays: v(page, 'Accel Review Days'),
     accQaDays: v(page, 'Accel QA Days'),

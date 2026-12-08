@@ -17,6 +17,11 @@ import { deriveItemBic } from '../../../hub-core/item-bic.js';
 import { Responsible } from '../actions/Responsible.jsx';
 import { bicSet } from '../actions/party.js';
 import { useActiveMeeting } from '../meetings/useMeeting.js';
+import { ProgrammeEditor } from './ProgrammeEditor.jsx';
+import { MetricBadges, Blockers } from './ItemSummary.jsx';
+import { itemSummary, groupByAssignee } from './summary.js';
+import { trackForecasts, nextDate } from '../../hooks/programmeDates.js';
+import { useDraftIds, draftKey } from './drafts.js';
 
 import { TODO_STATUSES, fmtAction } from '../../../hub-core/team.js';
 const has = (ids, id) => (ids || []).some(x => bare(x) === bare(id));
@@ -184,8 +189,20 @@ export function TodoRow({ t, people, actions, lookups }) {
   );
 }
 
+// One assignee's rows inside a list section
+function AssigneeGroup({ label, count, children }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <span className="flex items-center gap-2 font-mono text-[12px] text-text-2 border-b border-line pb-1">
+        <span className="font-medium text-text">{label}</span><span className="text-muted">{count}</span>
+      </span>
+      {children}
+    </div>
+  );
+}
+
 // ── Panel ───────────────────────────────────────────────────────────────────
-export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onClose }) {
+export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onClose, dates }) {
   const today = d.today;
   const save = useSave('tasks');
   const [showDoneActions, setShowDoneActions] = useState(false);
@@ -204,6 +221,20 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
   const doneActions = actions.length - openActions.length;
   const shown = showDoneActions ? actions : openActions;
 
+  // Programme Dates forecast with any unapplied draft (badges follow the draft live)
+  // Every track: stages are labelled with the track so blockers say which lane
+  const drafts = useDraftIds();
+  const lanes = useMemo(() => trackForecasts(dates?.ctx, item, today, t => drafts[draftKey(item.id, t)]).filter(l => l.forecast), [dates?.ctx, item, today, drafts]);
+  const multi = lanes.length > 1;
+  const forecast = useMemo(() => (lanes.length ? lanes.flatMap(l => l.forecast.map(s => (multi && l.track ? { ...s, stage: `${l.track} · ${s.stage}`, lane: l.track, base: s.stage } : { ...s, base: s.stage }))) : null), [lanes, multi]);
+  const summary = useMemo(() => itemSummary({ item, d, todos, forecast, today }), [item, d, todos, forecast, today]);
+  const next = forecast ? nextDate(lanes.flatMap(l => l.forecast), today) : prog?.next || null;
+  const dtName = d.personName(item.dtIds?.[0]);
+
+  // Lists sub-divided by assignee: the person responsible, else who it sits with
+  const actionGroups = groupByAssignee(shown, a => (a.type === 'Note' ? 'Notes' : (a.personIds || []).map(d.personName).filter(Boolean).join(', ') || a.bic || 'Unassigned'));
+  const todoGroups = groupByAssignee(itemTodos, t => d.personName(t.personIds?.[0]) || 'Unassigned');
+
   return (
     <section aria-label="Selected item" className="flex-1 min-w-0 w-full flex flex-col gap-6 scroll-mt-4">
       {/* Header */}
@@ -221,6 +252,8 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
         </span>
       </div>
 
+      <MetricBadges item={item} summary={summary} forecast={forecast} next={next} dtName={dtName} isCoord={isCoord} />
+
       <div className="grid gap-px bg-line border border-line" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
         <div className="flex flex-col gap-1.5 p-4 bg-surface">
           <span className="section-label text-[11px]">Status</span>
@@ -237,28 +270,28 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
           <Sel label="Assigned DT" value={item.dtIds?.[0] || ''} onChange={v => save(item.id, { dtId: v || null }, 'DT updated')} blank="Unassigned" options={d.dts.map(x => ({ value: x.id, label: x.name }))} />
           {(() => { const others = d.drawingDts(item.id).filter(id => !item.dtIds?.includes(id)); return others.length ? <span className="text-[12px] text-muted">Also drawing: {others.map(d.personName).filter(Boolean).join(', ')}</span> : null; })()}
         </div>
-        {prog?.next && (
-          <div className="flex flex-col gap-1.5 p-4 bg-surface">
-            <span className="section-label text-[11px]">Next</span>
-            <span className="font-mono text-[16px]">{prog.next.label}</span>
-            <span className="text-[12px] text-muted">{fmtDay(prog.next.date)}</span>
-          </div>
-        )}
       </div>
+
+      <Section title="Blockers" count={summary.blockers.length}>
+        <Blockers blockers={summary.blockers} />
+      </Section>
 
       <QuickAdd itemId={item.id} />
 
       {!isCoord && (
         <Section title="Programme">
-          {prog ? <StageGrid item={prog} today={today} /> : <span className="text-[13px] text-muted">Not on the programme (project not live, or item closed).</span>}
+          <ProgrammeEditor item={item} ctx={dates?.ctx} today={today}
+            fallback={prog ? <StageGrid item={prog} today={today} /> : <span className="text-[13px] text-muted">Not on the programme (project not live, or item closed).</span>} />
         </Section>
       )}
 
       <Section title="Actions & notes" count={openActions.length}
         right={doneActions > 0 && <button type="button" onClick={() => setShowDoneActions(s => !s)} className="bg-transparent border-0 p-0 font-mono text-[11px] text-muted cursor-pointer hover:text-text-2 normal-case tracking-normal">{showDoneActions ? 'Hide' : 'Show'} {doneActions} closed</button>}>
-        {shown.length ? (
-          <ul className="m-0 p-0 list-none flex flex-col gap-3">{shown.map(a => <ActionRow key={a.id} a={a} itemId={item.id} lookups={lookups} today={today} team={d.all.team} suppliers={suppliers} />)}</ul>
-        ) : <span className="text-[13px] text-muted">None</span>}
+        {shown.length ? actionGroups.map(g => (
+          <AssigneeGroup key={g.key} label={g.label} count={g.rows.filter(a => !a.done).length}>
+            <ul className="m-0 p-0 list-none flex flex-col gap-3">{g.rows.map(a => <ActionRow key={a.id} a={a} itemId={item.id} lookups={lookups} today={today} team={d.all.team} suppliers={suppliers} />)}</ul>
+          </AssigneeGroup>
+        )) : <span className="text-[13px] text-muted">None</span>}
       </Section>
 
       <Section title="Status, RFIs, variations, drawings">
@@ -266,8 +299,11 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
       </Section>
 
       <Section title="To-dos" count={itemTodos.filter(t => !t.done).length}>
-        {itemTodos.length ? <ul className="m-0 p-0 list-none flex flex-col gap-3">{itemTodos.map(t => <TodoRow key={t.id} t={t} people={people} actions={d.all.actions} lookups={lookups} />)}</ul>
-          : <span className="text-[13px] text-muted">None · use → Task on an action to add one</span>}
+        {itemTodos.length ? todoGroups.map(g => (
+          <AssigneeGroup key={g.key} label={g.label} count={g.rows.filter(t => !t.done).length}>
+            <ul className="m-0 p-0 list-none flex flex-col gap-3">{g.rows.map(t => <TodoRow key={t.id} t={t} people={people} actions={d.all.actions} lookups={lookups} />)}</ul>
+          </AssigneeGroup>
+        )) : <span className="text-[13px] text-muted">None · use → Task on an action to add one</span>}
       </Section>
 
       <Section title="Activity" count={activity.length}

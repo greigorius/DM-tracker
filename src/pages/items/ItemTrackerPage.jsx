@@ -4,7 +4,8 @@
 // Items table.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Download } from 'lucide-react';
+import { revisedRows } from '../../../hub-core/programme/revised.js';
 import { Card, Badge, SkeletonRows, cx } from '../../components/ui/index.js';
 import { WorkspaceShell } from '../workspace/WorkspaceShell.jsx';
 import { useActiveMeeting } from '../meetings/useMeeting.js';
@@ -12,6 +13,8 @@ import { ToolbarSelect, SearchBox, StatusPill } from '../../components/ui/table.
 import { useBootstrap, useSnapshots, useCreateCoordinationItem } from '../../hooks/hub.js';
 import { useToast } from '../../components/ui/index.js';
 import { useProgramme } from '../../hooks/programme.js';
+import { useProgrammeDates, nextDate, trackForecasts } from '../../hooks/programmeDates.js';
+import { useDraftIds, hasDraft } from './drafts.js';
 import { useBriefData } from '../brief/shared.jsx';
 import { bare } from '../brief/statusModel.js';
 import { ItemPanel } from './ItemPanel.jsx';
@@ -92,6 +95,8 @@ export default function ItemTrackerPage() {
   const lookups = boot?.lookups || {};
   const prog = useProgramme(project);
   const progOf = useMemo(() => new Map(prog.items.map(i => [bare(i.id), i])), [prog.items]);
+  const dates = useProgrammeDates();
+  const drafts = useDraftIds();
   const bicCtx = useMemo(() => bicContext(d.all), [d.all]);
   const coord = useMemo(() => coordIndex(d.all.tasks), [d.all.tasks]);
   const coordIds = useMemo(() => new Set([...coord.values()].map(c => c.item?.id).filter(Boolean)), [coord]);
@@ -125,6 +130,15 @@ export default function ItemTrackerPage() {
     })).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
   }, [rows, d.projects, coord, coordIds]);
   const flat = useMemo(() => groups.flatMap(g => g.items), [groups]);
+  // Next date per listed item from the Programme Dates forecast (old engine if the item has no rows)
+  const nextOf = useMemo(() => {
+    const m = new Map();
+    if (dates.ctx) for (const i of flat) {
+      const lanes = trackForecasts(dates.ctx, i, dates.today).filter(l => l.forecast);
+      if (lanes.length) m.set(i.id, { ...nextDate(lanes.flatMap(l => l.forecast), dates.today), lanes: lanes.length });
+    }
+    return id => (m.has(id) ? m.get(id) : progOf.get(bare(id))?.next || null);
+  }, [dates.ctx, dates.today, flat, progOf]);
   const sel = flat.find(i => i.id === selected) || flat[0] || null;
 
   useEffect(() => { if (sel && sel.id !== selected) setP('item', sel.id, true); }, [sel, selected, setP]);
@@ -151,6 +165,27 @@ export default function ItemTrackerPage() {
     ...[...prog.live].map(id => ({ value: id, label: d.projects.get(id) || 'Unknown' })).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }))], [prog.live, d.projects]);
   const filterCount = !!dt + !!hasOpen + !!since + showClosed;
 
+  // Revised programme for issue: the items listed (current filters), one row per track
+  const toast = useToast();
+  const [exporting, setExporting] = useState(false);
+  const exportRevised = async () => {
+    if (!dates.ctx) return;
+    setExporting(true);
+    try {
+      const rows = revisedRows(dates.ctx, flat.filter(i => !coordIds.has(i.id)), dates.today);
+      if (!rows.length) { toast.show('Nothing to export: no listed items have Programme Dates rows', { tone: 'danger' }); return; }
+      const pname = project ? d.projects.get(project) || 'Project' : 'All live projects';
+      const { exportRevisedXlsx } = await import('./revisedXlsx.js');
+      await exportRevisedXlsx({
+        rows, today: dates.today, hasClient: rows.some(r => r.client),
+        title: `${pname} — Revised design programme`,
+        filename: `${dates.today.slice(2).replace(/-/g, '')}_${(pname.split(' - ')[0] || 'Programme').replace(/[^\w-]+/g, '_')}_Revised_Programme.xlsx`,
+      });
+      toast.show(`Exported ${rows.length} row${rows.length === 1 ? '' : 's'}`);
+    } catch (e) { toast.show(`Export failed: ${e.message}`, { tone: 'danger' }); }
+    finally { setExporting(false); }
+  };
+
   return (
     <WorkspaceShell
       lens="items"
@@ -169,10 +204,14 @@ export default function ItemTrackerPage() {
         <span className="ml-auto flex items-center gap-2">
           {filterCount > 0 && <button type="button" onClick={() => setParams(cur => { const n = new URLSearchParams(); if (cur.get('project')) n.set('project', cur.get('project')); return n; })} className="min-h-11 px-3 bg-transparent border-0 font-mono text-[12px] text-muted cursor-pointer hover:text-text-2">Clear filters</button>}
           <SearchBox value={q} onChange={setQ} placeholder="Item name or suffix" />
+          <button type="button" onClick={exportRevised} disabled={exporting || !dates.ctx} title="Excel of the listed items' programme dates (one row per track), for issue"
+            className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] cursor-pointer disabled:opacity-40">
+            <Download size={13} aria-hidden="true" /> {exporting ? 'Exporting…' : 'Revised programme'}
+          </button>
         </span>
       </>}
     >
-      {d.isPending || prog.isPending ? <Card className="p-4"><SkeletonRows rows={8} /></Card> : !flat.length ? (
+      {d.isPending || prog.isPending || dates.isPending ? <Card className="p-4"><SkeletonRows rows={8} /></Card> : !flat.length ? (
         <Card className="p-4 text-[14px] text-muted">No items match these filters.</Card>
       ) : (
         <div className="flex flex-col lg:flex-row items-start gap-6">
@@ -183,7 +222,7 @@ export default function ItemTrackerPage() {
                 <h2 className="m-0 flex items-center justify-between font-mono text-[12px] font-medium uppercase tracking-[0.14em] text-text-2">{g.title}<span className="text-muted">{g.items.length}</span></h2>
                 {!g.coord.item && <CoordWarning projectId={g.pid} count={g.coord.count} />}
                 {g.items.map(i => {
-                  const on = sel?.id === i.id, x = idx(i.id), pr = progOf.get(bare(i.id)), isC = coordIds.has(i.id);
+                  const on = sel?.id === i.id, x = idx(i.id), nx = nextOf(i.id), isC = coordIds.has(i.id);
                   return (
                     <button key={i.id} data-id={i.id} type="button" onClick={() => setP('item', i.id, true)} aria-pressed={on}
                       className={cx('flex flex-col gap-1.5 px-4 py-3 border text-left cursor-pointer text-text outline-none focus-visible:border-accent',
@@ -199,7 +238,9 @@ export default function ItemTrackerPage() {
                         {x.rfis > 0 && <Badge tone="info">{x.rfis} RFI</Badge>}
                         {x.vcs > 0 && <Badge tone={x.pausing ? 'danger' : 'accent'}>{x.vcs} VC{x.pausing ? ' · pausing' : ''}</Badge>}
                         {x.actions > 0 && <Badge tone={x.overdue ? 'danger' : 'muted'}>{x.actions} action{x.actions === 1 ? '' : 's'}</Badge>}
-                        {pr?.next && <span className="ml-auto font-mono text-[12px] text-text-2 whitespace-nowrap">{pr.next.label} {fmt(pr.next.date)}</span>}
+                        {hasDraft(drafts, i.id) && <Badge tone="accent">Draft</Badge>}
+                        {nx?.lanes > 1 && <Badge tone="info">{nx.lanes} lanes</Badge>}
+                        {nx?.date && <span className="ml-auto font-mono text-[12px] text-text-2 whitespace-nowrap">{nx.label} {fmt(nx.date)}</span>}
                       </span>
                     </button>
                   );
@@ -207,7 +248,7 @@ export default function ItemTrackerPage() {
               </section>
             ))}
           </nav>
-          {sel && <ItemPanel key={sel.id} item={sel} d={d} prog={progOf.get(bare(sel.id)) || null} todos={todos} lookups={lookups} bicCtx={bicCtx} isCoord={coordIds.has(sel.id)} />}
+          {sel && <ItemPanel key={sel.id} item={sel} d={d} prog={progOf.get(bare(sel.id)) || null} todos={todos} lookups={lookups} bicCtx={bicCtx} isCoord={coordIds.has(sel.id)} dates={dates} />}
         </div>
       )}
     </WorkspaceShell>

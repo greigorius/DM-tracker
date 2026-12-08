@@ -14,6 +14,7 @@
 #                         POST  /api/meetings, /api/suppliers, /api/todo/:id/to-action, /api/item-status/apply
 #                         GET   /api/programme/plan · POST /api/programme/apply
 #                         PATCH /api/programme/items/:id, /api/programme/projects/:id
+#                         POST  /api/programme/dates/items/:id[/preview] (Items page programme editor)
 #                         GET   /api/item-status/plan
 #                         GET   /api/item-bic/plan
 #                         GET|POST /api/views (saved register views)

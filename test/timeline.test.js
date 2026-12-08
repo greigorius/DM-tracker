@@ -8,9 +8,10 @@ const dw = (title, extra) => ({ id: title, title, type: 'Drawing', itemIds: ['i1
 const item = (extra = {}) => ({ id: 'i1', title: 'Suffix 060 - DRS-303 - Entrance Door', bic: 'DM', dtIds: [], prog: {}, projectId: 'p1', ...extra });
 const one = (it, drawings, projects) => buildTimeline({ items: [it], drawings, projects, today })[0];
 
-test('working days match the Scheduling Tool (weekends and UK bank holidays)', () => {
+test('working days: weekends, UK bank holidays and the 23 Dec – 4 Jan shutdown', () => {
   assert.equal(addWD('2026-10-30', 1), '2026-11-02');           // Fri → Mon
-  assert.equal(addWD('2026-12-24', 1), '2026-12-29');           // Christmas + Boxing Day (moved)
+  assert.equal(addWD('2026-12-22', 1), '2027-01-05');           // shutdown 23 Dec – 4 Jan
+  assert.equal(addWD('2027-03-25', 1), '2027-03-30');           // Good Friday + Easter Monday
   assert.equal(addWD('2026-10-31', 0), '2026-11-02');           // weekend snaps forward
 });
 

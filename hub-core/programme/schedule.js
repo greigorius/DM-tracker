@@ -34,9 +34,15 @@ export const UK_HOLIDAYS = new Set([
 function ymd(d) {
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 }
+// Christmas shutdown, every year: 23 Dec – 4 Jan inclusive (back on the first working day after)
+export const SHUTDOWN = { from: [12, 23], to: [1, 4] };
+export function inShutdown(m, day) {
+  return (m === SHUTDOWN.from[0] && day >= SHUTDOWN.from[1]) || (m === SHUTDOWN.to[0] && day <= SHUTDOWN.to[1]);
+}
 export function isWorkday(d) {
   const day = d.getDay();
   if (day === 0 || day === 6) return false;
+  if (inShutdown(d.getMonth() + 1, d.getDate())) return false;
   return !UK_HOLIDAYS.has(ymd(d));
 }
 // Parse 'YYYY-MM-DD' (or a Date) to a local-noon Date

@@ -22,17 +22,18 @@ const gradeTone = g => (g === 'A' || g === 'Approved' ? 'ok' : g === 'B' ? 'acce
 const gradeLabel = g => (g === 'Signed off' ? 'Signed' : g === 'QA Rejected' ? 'Rej' : g);
 const stageCode = s => (s ? s.split(' - ')[0] : null);
 
-// Revisions per drawing, built once per snapshot set
-const revCache = new WeakMap();
+// Revisions per drawing, rebuilt when any snapshot they read changes (a programme
+// Apply changes only the programme snapshot, so drawings alone isn't a safe key)
+let revCache = null;
 function revsFor(ctx) {
-  const key = ctx.data.drawings;
-  if (!revCache.has(key)) {
-    revCache.set(key, buildDrawingRevs({
+  const deps = ['drawings', 'submissions', 'programme', 'tasks', 'projects', 'variations', 'rfis'].map(k => ctx.data[k]);
+  if (!revCache || revCache.deps.some((x, i) => x !== deps[i])) {
+    revCache = { deps, value: buildDrawingRevs({
       drawings: ctx.data.drawings, submissions: ctx.data.submissions || [], programmeRows: ctx.data.programme || [],
-      tasks: ctx.data.tasks || [], projects: ctx.data.projects || [], today: londonToday(),
-    }));
+      tasks: ctx.data.tasks || [], projects: ctx.data.projects || [], variations: ctx.data.variations || [], rfis: ctx.data.rfis || [], today: londonToday(),
+    }) };
   }
-  return revCache.get(key);
+  return revCache.value;
 }
 
 const RAG_CLASS = { Red: 'text-danger', Amber: 'text-accent', Green: 'text-ok', Done: 'text-muted' };
@@ -189,7 +190,7 @@ export default function DrawingsPage() {
       initialSort={{ key: 'title', dir: 'asc' }}
       defaultGroup="item"
       filename="Drawings"
-      extraDbs={['submissions', 'programme']}
+      extraDbs={['submissions', 'programme', 'variations', 'rfis']}
     />
   );
 }

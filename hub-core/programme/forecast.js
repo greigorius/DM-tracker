@@ -7,6 +7,16 @@
 //
 // Stage chain: S4 → S5 → A4.5 (PRD on No Client Approval items) → Production → Install.
 // A stage ticked Not Required is skipped (e.g. S5 bypassed: S4 return → A4.5 DT start).
+//
+// DM inputs per stage (Programme Dates row, set on the Items page):
+//   DT Days            drawing period (slider)
+//   Pinned Submission  submission (production date on the Production row) that doesn't move
+//   Override DT Start  DT start that doesn't move
+//   Override Approval  expected client return / sign-off date
+// A pin drives the stages before it backwards: their dates become the latest that still
+// meet the pin (DT start = delivery − DT days, previous return = DT start − mobilisation),
+// so pinning production can put an S5 date in the past. `float` = working days between the
+// earliest achievable submission and the one shown; negative is a conflict.
 
 import { addWD, wdBetween, toDate, toISO, snapFwd, resolveProjectPeriods, mergeHolds, isWorkday } from './schedule.js';
 
@@ -68,6 +78,7 @@ export function forecastItem({ row, task, status = task?.status, stages = {}, pr
     const qa = num(r.accQaDays) ?? P.qa;
     const review = num(r.accReviewDays) ?? P[cfg.review];
     const coord = num(r.coordDays) || 0;
+    const pin = D(r.pinSub), ovStart = D(r.ovStart), ovAppr = D(r.ovAppr);
 
     // Actuals (item complete = every counted drawing). A closed-cycle date (on or before
     // the previous stage's issue) or a return before its own issue is ignored.
@@ -108,18 +119,34 @@ export function forecastItem({ row, task, status = task?.status, stages = {}, pr
       s.dtStartAssumed = !recStart && !!startUsed;
       s.dtStart = startUsed; s.dtDel = recDel || delAt;
       if (s.actualDtDays !== null && dtEst && s.actualDtDays > OUTLIER_X * dtEst) notes.push(`Actual ${s.actualDtDays} WD vs estimate ${dtEst}: check (drawings added later, or an old DT start)`); s.sub = actSub; s.subActual = true;
-      s.appr = actAppr || maxD(addWDHold(actSub, review, H), T); s.apprActual = !!actAppr;
+      s.appr = actAppr || ovAppr || maxD(addWDHold(actSub, review, H), T); s.apprActual = !!actAppr;
+      if (!actAppr && ovAppr) s.apprOverride = true;
       s.grade = grade; s.dtDays = s.actualDtDays ?? entered; s.dtSource = s.actualDtDays !== null ? 'actual' : dtSource;
       s.unverified = false;
       prevSub = actSub;
       if (grade === 'C') {
-        // Reissue of the same stage, from the return date
-        const rStart = actAppr;
-        const rDays = P[cfg.defaultDt || 'revisionIssue'] ?? 7;
+        // Reissue of the same stage, from the return date. Once a stage is back C the open cycle
+        // is the reissue, so the stage's DM inputs drive it: Reissue DT Days, Override DT Start,
+        // Pinned Submission, Override Approval (same rules as an unissued stage).
+        const rEntered = num(r.reDtDays);
+        const rDays = rEntered ?? P[cfg.defaultDt || 'revisionIssue'] ?? 7;
+        const rStartFixed = !!ovStart;
+        let rStart = ovStart || actAppr;
         let rDel = addWDHold(rStart, rDays + coord, H); if (rDel < T) rDel = T;
         let rSub = addWD(rDel, qa); if (rSub < T) rSub = T;
-        s.reissue = { dtStart: rStart, dtDel: rDel, sub: rSub, appr: addWDHold(rSub, review, H) };
-        prev = { appr: s.reissue.appr, sub: s.reissue.sub };
+        const re = { dtStart: rStart, dtDel: rDel, sub: rSub, dtDays: rDays, dtSource: rEntered !== null ? 'entered' : 'default' };
+        if (pin) {
+          re.pinned = true; re.earlySub = rSub; re.float = wdBetween(rSub, pin);
+          re.sub = pin; re.dtDel = addWD(pin, -qa);
+          if (!rStartFixed) re.dtStart = addWD(re.dtDel, -(rDays + coord));
+          if (pin < T) notes.push(`Pinned reissue ${iso(pin)} has passed without an issue`);
+        }
+        re.appr = ovAppr || addWDHold(re.sub, review, H);
+        if (ovAppr) re.apprOverride = true;
+        if (rStartFixed) re.startOverride = true;
+        s.reissue = re;
+        s._rb = { fixedStart: rStartFixed, extra: coord, mob: P.mobilisation };
+        prev = { appr: re.appr, sub: re.sub };
       } else prev = { appr: s.appr, sub: s.sub };
     } else if (PAST_DRAWING.test(status || '')) {
       // Past drawing with no recorded issue: nothing to forecast
@@ -127,13 +154,27 @@ export function forecastItem({ row, task, status = task?.status, stages = {}, pr
       notes.push(`Item status ${status}: no issue recorded, no forecast`);
     } else {
       // To issue: chain forward, floored at today
-      let start = recStart || assumed || T;
+      const fixedStart = recStart || ovStart;
+      let start = fixedStart || assumed || T;
       const extra = coord + (manualHold > 0 ? manualHold : 0); manualHold = 0;
       let del = recDel;
       if (!del) { del = addWDHold(start, dtEst + extra, H); del = addWD(del, addedIn(H, start, del)); if (del < T) del = T; }
       let sub = addWD(del, qa); if (sub < T) sub = T;
-      const appr = addWDHold(sub, review, H);
+      if (pin) {
+        // Pinned: the submission holds; DT delivery and (unless fixed) DT start are back-calculated
+        s.pinned = true;
+        s.earlySub = sub;
+        s.float = wdBetween(sub, pin);
+        sub = pin;
+        del = recDel || addWD(pin, -qa);
+        if (!fixedStart) start = addWD(del, -(dtEst + extra));
+        if (pin < T) notes.push(`Pinned submission ${iso(pin)} has passed without an issue`);
+      }
+      const appr = ovAppr || addWDHold(sub, review, H);
+      if (ovAppr) s.apprOverride = true;
+      if (ovStart && !recStart) s.startOverride = true;
       Object.assign(s, { dtStart: start, dtDel: del, sub, appr, dtDays: dtEst, dtSource, unverified: dtSource === 'provisional' });
+      s._b = { fixedStart: !!fixedStart, fixedDel: !!recDel, extra, mob: P.mobilisation };
       prev = { appr, sub };
     }
     out.push(s);
@@ -146,14 +187,35 @@ export function forecastItem({ row, task, status = task?.status, stages = {}, pr
   const prodFrom = prev?.appr || null;
   let prod = prodAct || (prodFrom ? addWDHold(prodFrom, packDays, H) : null);
   if (prod && !prodAct && prod < T) prod = T;
-  out.push({ stage: 'Production', rowId: pr.id || null, sub: prod, subActual: !!prodAct, dtDays: packDays, dtSource: num(pr.dtDays) !== null ? 'entered' : 'default' });
+  const prodS = { stage: 'Production', rowId: pr.id || null, sub: prod, subActual: !!prodAct, dtDays: packDays, dtSource: num(pr.dtDays) !== null ? 'entered' : 'default' };
+  const prodPin = !prodAct && D(pr.pinSub);
+  if (prodPin) {
+    prodS.pinned = true; prodS.earlySub = prod; prodS.sub = prodPin;
+    prodS.float = prod ? wdBetween(prod, prodPin) : null;
+  }
+  out.push(prodS);
+
+  backSchedule(out, prodS.pinned ? addWD(prodS.sub, -packDays) : null, T, prodS.pinned ? 'Production' : null);
 
   // Install: override → actual → production + lead
   const ir = stages.Install || {};
   const instAct = D(task?.dt?.installAct);
   const instOv = D(ir.installOverride);
-  let inst = instAct || instOv || (prod ? addWD(prod, installLead) : null);
+  let inst = instAct || instOv || (prodS.sub ? addWD(prodS.sub, installLead) : null);
   out.push({ stage: 'Install', rowId: ir.id || null, sub: inst, subActual: !!instAct, override: !!instOv && !instAct });
+
+  // Flags: conflict (negative float) and an unstarted DT start already in the past
+  for (const s of out) {
+    if (s.float != null && s.float < 0) s.conflict = -s.float;
+    if (s._b && !s._b.fixedStart && !s.subActual && s.dtStart && s.dtStart < T) s.startPast = true;
+    const re = s.reissue;
+    if (re) {
+      if (re.float != null && re.float < 0) s.conflict = re.conflict = -re.float;
+      if (s._rb && !s._rb.fixedStart && (re.pinned || re.early) && re.dtStart < T) s.startPast = re.startPast = true;
+      if (re.pinned) s.pinned = true;
+    }
+    delete s._b; delete s._rb;
+  }
 
   // Variance and RAG against the Current baseline (submission = the driving date)
   for (const s of out) {
@@ -167,7 +229,46 @@ export function forecastItem({ row, task, status = task?.status, stages = {}, pr
       : s.variance > 0 ? 'Red'
       : s.variance > -amberBand ? 'Amber' : 'Green';
   }
-  return out.map(s => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, v instanceof Date ? iso(v) : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, b instanceof Date ? iso(b) : b])) : v])));
+  const conv = v => (v instanceof Date ? iso(v) : v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).map(([a, b]) => [a, conv(b)])) : v);
+  return out.map(conv);
+}
+
+// Backward pass over the issue stages, last to first. `need` is the date the stage's return
+// has to be in by to meet a pin further on (null: no pin, the forward forecast stands).
+// A stage between a pin and the previous fixed point gets its latest dates; its forward
+// dates are kept as `early`. Holds aren't re-applied backwards.
+function backSchedule(out, need, T, by) {
+  for (let i = out.length - 1; i >= 0; i--) {
+    const s = out[i];
+    if (s.stage === 'Production' || s.stage === 'Install' || s.notRequired) continue;
+    const b = s._b;
+    if (!b && s.reissue && s._rb) {                               // issued, back C: the reissue can move
+      const re = s.reissue, rb = s._rb;
+      if (re.pinned) { need = rb.fixedStart ? null : addWD(re.dtStart, -rb.mob); by = s.stage; continue; }
+      if (!need) continue;
+      if (re.apprOverride) { re.drivenBy = by; re.float = wdBetween(re.appr, need); need = null; by = null; continue; }
+      const early = { dtStart: re.dtStart, dtDel: re.dtDel, sub: re.sub, appr: re.appr };
+      const sub = addWD(need, -s.review);
+      const del = addWD(sub, -s.qa);
+      const start = rb.fixedStart ? re.dtStart : addWD(del, -((re.dtDays || 0) + rb.extra));
+      Object.assign(re, { early, drivenBy: by, float: wdBetween(early.sub, sub), dtStart: start, dtDel: del, sub, appr: need });
+      need = null; by = null;                                     // the C return before it is recorded
+      continue;
+    }
+    if (!b) { need = null; by = null; continue; }               // issued / past drawing: recorded dates don't move
+    if (s.pinned) { need = b.fixedStart ? null : addWD(s.dtStart, -b.mob); by = s.stage; continue; }
+    if (!need) continue;
+    if (s.apprOverride) {                                         // DM's return date holds; just report the gap
+      s.drivenBy = by; s.float = wdBetween(s.appr, need);
+      need = null; by = null; continue;
+    }
+    const early = { dtStart: s.dtStart, dtDel: s.dtDel, sub: s.sub, appr: s.appr };
+    const sub = addWD(need, -s.review);
+    const del = b.fixedDel ? s.dtDel : addWD(sub, -s.qa);
+    const start = b.fixedStart ? s.dtStart : addWD(del, -((s.dtDays || 0) + b.extra));
+    Object.assign(s, { early, drivenBy: by, float: wdBetween(early.sub, sub), dtStart: start, dtDel: del, sub, appr: need });
+    need = b.fixedStart ? null : addWD(start, -b.mob);
+  }
 }
 
 // Notion patch for one stage result (Programme Dates row). Forecast columns, actual DT Days,

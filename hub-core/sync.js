@@ -25,10 +25,12 @@ export async function appendEvents(store, events) {
 }
 
 // Merge changed rows into a snapshot, returning the new snapshot + events.
-function merge(db, snap, changedRows, itemsById, { full }) {
+function merge(db, snap, changedRows, itemsById, { full, gradeReverts }) {
   const prevById = new Map(snap.rows.map(r => [r.id, r]));
   const events = [];
   const firstBuild = !snap.syncedAt;
+  // Drawings: C grades reverted since the last sync (hub-core/grade-reverts.js)
+  const reverts = !firstBuild && db === 'drawings' && gradeReverts ? gradeReverts(snap.rows, changedRows) : [];
 
   for (const row of changedRows) {
     const prev = prevById.get(row.id);
@@ -51,7 +53,7 @@ function merge(db, snap, changedRows, itemsById, { full }) {
     }
     rows = [...byId.values()];
   }
-  return { rows, events };
+  return { rows, events, reverts };
 }
 
 async function syncDb(store, db, { full, deadline, itemsById }) {
@@ -64,9 +66,10 @@ async function syncDb(store, db, { full, deadline, itemsById }) {
 
   const pages = await queryAllPages(db, { filter, deadline });
   const changed = pages.map(p => mapPage(db, p));
-  const { rows, events } = merge(db, snap, changed, itemsById, { full: isFull });
+  const gradeReverts = db === 'drawings' ? (await import('./grade-reverts.js')).gradeReverts : null;
+  const { rows, events, reverts } = merge(db, snap, changed, itemsById, { full: isFull, gradeReverts });
   await store.setJSON(snapKey(db), { syncedAt: startedAt, fullAt: isFull ? startedAt : snap.fullAt || null, mapperVersion: MAPPER_VERSION, rows });
-  return { db, changed: changed.length, total: rows.length, full: isFull, events };
+  return { db, changed: changed.length, total: rows.length, full: isFull, events, reverts };
 }
 
 /**
@@ -97,6 +100,7 @@ export async function runSync({ budgetMs = 22_000, forceFull = false, allowFull 
   const allEvents = [];
   const skipped = [];
   const needsFull = [];
+  const reverts = [];
 
   for (const db of dbs) {
     if (Date.now() > deadline) { skipped.push(db); continue; }
@@ -109,6 +113,7 @@ export async function runSync({ budgetMs = 22_000, forceFull = false, allowFull 
       const r = await syncDb(store, db, { full, deadline, itemsById });
       results.push({ db: r.db, changed: r.changed, total: r.total, full: r.full });
       allEvents.push(...r.events);
+      if (r.reverts?.length) reverts.push(...r.reverts);
       if (r.full) meta.fullQueue = meta.fullQueue.filter(x => x !== db);
       if (db === 'tasks') {
         const fresh = await readSnapshot(store, 'tasks');
@@ -127,6 +132,12 @@ export async function runSync({ budgetMs = 22_000, forceFull = false, allowFull 
   if ((!schema || schema.version !== SCHEMA_VERSION || !schema.fetchedAt?.startsWith(today)) && Date.now() < deadline) {
     try { await store.setJSON(SCHEMA_KEY, await retrieveSchemaOptions()); }
     catch (err) { console.error('[sync] schema:', err.message); }
+  }
+
+  // Reverted C grades: one Activity entry per item stage, with DT time already booked
+  if (reverts.length) {
+    try { const { recordGradeReverts } = await import('./grade-reverts.js'); allEvents.push(...await recordGradeReverts(store, reverts, itemsById)); }
+    catch (err) { console.error('[sync] grade reverts:', err.message); }
   }
 
   await appendEvents(store, allEvents);

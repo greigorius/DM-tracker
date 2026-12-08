@@ -6,6 +6,7 @@ import { previewTeamEmails, sendTeamEmails } from './team-email.js';
 import { getBicPlan, applyBic } from './item-bic-sync.js';
 import { getStatusPlan, applyStatus } from './item-status-sync.js';
 import { getProgrammePlan, applyProgramme, updateProgrammeItem, updateProgrammeProject } from './programme/sync.js';
+import { applyItemProgramme, previewItemProgramme } from './programme/dates-write.js';
 
 export const writeRoutes = [
   ['POST', /^\/api\/actions\/?$/, ({ body }) => createAction(body)],
@@ -37,6 +38,9 @@ export const writeRoutes = [
   ['POST', /^\/api\/programme\/apply\/?$/, ({ body }) => applyProgramme({ ids: body?.ids, projectId: body?.projectId || null, deadline: Date.now() + 8000 })],
   ['PATCH', /^\/api\/programme\/items\/([^/]+)\/?$/, ({ body, params }) => updateProgrammeItem(params[0], body)],
   ['PATCH', /^\/api\/programme\/projects\/([^/]+)\/?$/, ({ body, params }) => updateProgrammeProject(params[0], body)],
+  // Programme Dates (new engine): Items page editor — preview and apply one item's draft
+  ['POST', /^\/api\/programme\/dates\/items\/([^/]+)\/preview\/?$/, ({ body, params }) => previewItemProgramme(params[0], body)],
+  ['POST', /^\/api\/programme\/dates\/items\/([^/]+)\/?$/, ({ body, params }) => applyItemProgramme(params[0], body)],
   // Interactive refresh: incremental only, short budget. Full rebuilds run in the background function.
   // DBs that need a full rebuild (first deploy, mapper change) are handed to the background job.
   ['POST', /^\/api\/sync-now\/?$/, async ({ query }) => {

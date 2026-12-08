@@ -8,8 +8,8 @@ import { getHubStore } from '../store.js';
 import { notion, withRetry, sleep } from '../notion.js';
 import { GAP_MS } from '../config.js';
 import { londonToday } from '../derive.js';
-import { engineRow, drawingsByItem, holdsByItem, engineProject } from './adapter.js';
-import { forecastItem, forecastPatch } from './forecast.js';
+import { forecastPatch } from './forecast.js';
+import { programmeContext, itemForecast } from './item-forecast.js';
 
 export const forecastMode = () => (process.env.PROGRAMME_FORECAST || 'dry').toLowerCase();
 const LIVE_PROJECT = /^in progress$/i;
@@ -25,29 +25,25 @@ function diff(row, props) {
   return Object.fromEntries(Object.entries(props).filter(([k, p]) => (cur[k] ?? null) !== (val(p) ?? null)));
 }
 
-/** Pure: snapshots in → per-stage results and the changed patches. */
+/** Pure: snapshots in → per-stage results and the changed patches (one pass per item track). */
 export function planForecasts(snaps, { today = londonToday() } = {}) {
   const live = new Set((snaps.projects || []).filter(p => LIVE_PROJECT.test(p.status || '')).map(p => p.id));
-  const projects = new Map((snaps.projects || []).map(p => [p.id, p]));
-  const dwg = drawingsByItem(snaps.drawings), holds = holdsByItem(snaps.variations, snaps.rfis);
-  const byItem = new Map(), rowById = new Map();
-  for (const r of snaps.programme || []) {
-    if (r.archived || !r.current) continue;
-    rowById.set(r.id, r);
-    for (const id of r.itemIds || []) { if (!byItem.has(id)) byItem.set(id, {}); byItem.get(id)[r.stage] = r; }
-  }
+  const ctx = programmeContext(snaps);
+  const rowById = new Map((snaps.programme || []).filter(r => !r.archived && r.current).map(r => [r.id, r]));
   const results = [], changes = [];
   for (const t of snaps.tasks || []) {
-    if (t.archived || !live.has(t.projectId) || /^omitted$/i.test(t.status || '') || !byItem.has(t.id)) continue;
-    const row = engineRow(t, dwg.get(t.id) || [], holds[t.id] || []);
-    const res = forecastItem({ row, task: t, stages: byItem.get(t.id), project: engineProject(projects.get(t.projectId)), holds: holds[t.id] || [], today });
-    results.push({ item: t, stages: res });
-    for (const s of res) {
-      const p = forecastPatch(s);
-      const cur = s.rowId && rowById.get(s.rowId);
-      if (!p || !cur) continue;
-      const changed = diff(cur, p);
-      if (Object.keys(changed).length) changes.push({ rowId: s.rowId, item: t.title, stage: s.stage, props: changed });
+    if (t.archived || !live.has(t.projectId) || /^omitted$/i.test(t.status || '') || !ctx.byItem.has(t.id)) continue;
+    for (const track of ctx.byItem.get(t.id).keys()) {
+      const res = itemForecast(ctx, t, { today, track });
+      if (!res) continue;
+      results.push({ item: t, track, stages: res });
+      for (const s of res) {
+        const p = forecastPatch(s);
+        const cur = s.rowId && rowById.get(s.rowId);
+        if (!p || !cur) continue;
+        const changed = diff(cur, p);
+        if (Object.keys(changed).length) changes.push({ rowId: s.rowId, item: t.title, track, stage: s.stage, props: changed });
+      }
     }
   }
   return { results, changes };

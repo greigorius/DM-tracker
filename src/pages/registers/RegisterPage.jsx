@@ -2,8 +2,8 @@
 // filters on any field, sort, group, then save the lot as a named view (kept in
 // the Hub store, so it follows you between devices) and export exactly what's
 // on screen to Excel or CSV. Used by Drawings, RFIs, Variations and Finishes.
-import { useMemo, useState } from 'react';
-import { ArrowUp, ArrowDown, X, Plus, Download, Columns3, Filter, Save } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowUp, ArrowDown, X, Plus, Download, Columns3, Filter, Save, ChevronDown } from 'lucide-react';
 import { PageShell, Badge, Card, SkeletonRows, cx, useToast } from '../../components/ui/index.js';
 import { ToolbarSelect, SearchBox, ToolbarButton, DataTable, TableGroup } from '../../components/ui/table.jsx';
 import { useSnapshots, useRegisterViews, useSaveRegisterViews } from '../../hooks/hub.js';
@@ -37,20 +37,56 @@ function defaultRender(f) {
   };
 }
 
+// ── Dropdown multi-pick for select filters: closed it shows only the picks ──
+function MultiPick({ options, value, onChange, label }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const away = e => { if (box.current && !box.current.contains(e.target)) setOpen(false); };
+    const esc = e => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', away);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const toggle = o => onChange(value.includes(o) ? value.filter(x => x !== o) : [...value, o]);
+  const shown = q ? options.filter(o => o.toLowerCase().includes(q.toLowerCase())) : options;
+  const summary = !value.length ? 'Choose…' : value.length === 1 ? value[0] : `${value[0]} +${value.length - 1}`;
+  return (
+    <span ref={box} className="relative inline-flex">
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen(o => !o)}
+        title={value.join('\n') || undefined}
+        className={cx(small, 'inline-flex items-center gap-2 max-w-[420px] cursor-pointer', value.length ? 'text-accent border-accent' : '')}>
+        <span className="truncate">{summary}</span>
+        <ChevronDown size={14} aria-hidden="true" className="shrink-0" />
+      </button>
+      {open && (
+        <span className="absolute left-0 top-full mt-1 z-30 w-[420px] max-w-[90vw] flex flex-col bg-surface border border-line-strong shadow-lg">
+          <span className="flex items-center gap-2 p-2 border-b border-line">
+            <input autoFocus type="text" value={q} onChange={e => setQ(e.target.value)} placeholder="Search…" aria-label="Search options" className={cx(small, 'flex-1')} />
+            {value.length > 0 && <button type="button" onClick={() => onChange([])} className="min-h-9 px-2 bg-transparent border-0 text-[12px] text-muted hover:text-text cursor-pointer">Clear</button>}
+          </span>
+          <span role="listbox" aria-multiselectable="true" className="flex flex-col max-h-[320px] overflow-y-auto py-1">
+            {shown.length ? shown.map(o => (
+              <label key={o} className="flex items-center gap-2 min-h-9 px-3 text-[13px] text-text-2 cursor-pointer hover:bg-surface-hi">
+                <input type="checkbox" checked={value.includes(o)} onChange={() => toggle(o)} className="w-4 h-4 accent-[var(--color-accent)]" />
+                <span className="truncate">{o}</span>
+              </label>
+            )) : <span className="px-3 py-2 text-[12px] text-muted">{options.length ? 'No matches' : 'No values in this register'}</span>}
+          </span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 // ── Value editor for one filter rule ────────────────────────────────────────
 function RuleValue({ field, rule, onChange, options }) {
   if (!field || NO_VALUE.has(rule.op)) return null;
   if (field.type === 'select') {
     const cur = Array.isArray(rule.value) ? rule.value : rule.value ? [rule.value] : [];
-    const toggle = o => onChange(cur.includes(o) ? cur.filter(x => x !== o) : [...cur, o]);
-    return (
-      <span className="flex flex-wrap gap-1 max-w-[640px]">
-        {options.length ? options.map(o => (
-          <button key={o} type="button" aria-pressed={cur.includes(o)} onClick={() => toggle(o)}
-            className={cx('min-h-8 px-2 border text-[12px] cursor-pointer', cur.includes(o) ? 'bg-surface-hi border-accent text-accent' : 'bg-transparent border-line-strong text-text-2')}>{o}</button>
-        )) : <span className="text-[12px] text-muted">No values in this register</span>}
-      </span>
-    );
+    return <MultiPick options={options} value={cur} onChange={onChange} label={`${field.label} values`} />;
   }
   if (field.type === 'date') {
     if (rule.op === 'between') {
