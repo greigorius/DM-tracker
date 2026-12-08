@@ -19,6 +19,10 @@
 //   - items with No Client Approval have no S4 / S5; the construction issue is
 //     A4.5 when client approval is needed, PRD when it isn't.
 //
+// `forecasts` (optional): itemId → { s4, s5, con: { sub, appr, reissue } } from the
+// Programme Dates engine. When given, it replaces the Tasks Adj dates and the
+// period-based returns, so the report matches the Programme page and Items page.
+//
 // Every date is either an actual or a forecast. Return forecasts (comments /
 // status, sign-off) are not stored in Notion, so they use the Scheduling
 // Tool's periods: submission + client review (S4, S5) or + sign-off (A4.5 /
@@ -70,11 +74,12 @@ export function drawingStage(dw, key, prd) {
 
 // Item-level cells for one stage. `superseded` = an earlier stage is being
 // reissued, so this stage's actuals no longer stand.
-export function itemStage({ drawings, key, prd, item, project, superseded, today }) {
+export function itemStage({ drawings, key, prd, item, project, superseded, today, fc }) {
   if (key !== 'con' && item.noClientApproval) return { na: true, sub: null, ret: null };
-  const adj = item.prog?.[`${key}Adj`] || null;
+  const adj = fc ? fc.sub || null : item.prog?.[`${key}Adj`] || null;
   const days = returnDays(key, item, project);
-  const reissueOk = !!(item.programmeDriven || item.reissueReason);
+  const retFrom = d => (fc ? fc.appr || null : addWD(d, days));
+  const reissueOk = fc ? !!fc.reissue : !!(item.programmeDriven || item.reissueReason);
 
   const all = drawings.map(dw => ({ dw, st: drawingStage(dw, key, prd) }));
   let counted = all.filter(x => x.dw.type === 'Drawing' && !x.st.skip);
@@ -82,15 +87,15 @@ export function itemStage({ drawings, key, prd, item, project, superseded, today
   const n = counted.length;
 
   if (superseded) {
-    return { sub: forecast(adj, today), ret: forecast(addWD(adj, days), today), n, superseded: true };
+    return { sub: forecast(adj, today), ret: forecast(retFrom(adj), today), n, superseded: true };
   }
 
   const issued = counted.filter(x => x.st.sub);
   const actual = n && issued.length === n ? max(issued.map(x => x.st.sub)) : null;
 
-  if (actual && adj && adj > actual && reissueOk) {
+  if (actual && adj && (fc ? fc.reissue : adj > actual) && reissueOk) {
     const sub = { ...forecast(adj, today), reissue: true, actual };
-    return { sub, ret: forecast(addWD(adj, days), today), n, reissue: true };
+    return { sub, ret: forecast(retFrom(adj), today), n, reissue: true };
   }
 
   let sub;
@@ -104,7 +109,7 @@ export function itemStage({ drawings, key, prd, item, project, superseded, today
   if (actual && back.length === n) ret = { kind: 'act', date: max(back.map(x => x.st.ret)), grade };
   else {
     // Forecast from the stage's submission: the actual once complete, else the Adj forecast
-    const f = forecast(addWD(actual || sub.date, days), today);
+    const f = forecast(retFrom(actual || sub.date), today);
     ret = issued.length ? { ...f, awaiting: true, back: back.length, total: issued.length, grade } : f;
   }
   return { sub, ret, n };
@@ -112,18 +117,19 @@ export function itemStage({ drawings, key, prd, item, project, superseded, today
 
 // Drawing-level cells: the drawing's own actuals; forecasts where it hasn't
 // been issued / returned, or where the stage is being reissued or superseded.
-export function drawingCells({ dw, key, prd, item, project, stage, today }) {
+export function drawingCells({ dw, key, prd, item, project, stage, today, fc }) {
   if (key !== 'con' && item.noClientApproval) return { na: true, sub: null, ret: null };
   const st = drawingStage(dw, key, prd);
   if (st.skip) return { na: true, sub: null, ret: null };
-  const adj = item.prog?.[`${key}Adj`] || null;
+  const adj = fc ? fc.sub || null : item.prog?.[`${key}Adj`] || null;
   const days = returnDays(key, item, project);
+  const retFrom = d => (fc ? fc.appr || null : addWD(d, days));
   if (stage.superseded || (stage.reissue && st.sub && adj > st.sub)) {
-    return { sub: { ...forecast(adj, today), reissue: !!stage.reissue }, ret: forecast(addWD(adj, days), today) };
+    return { sub: { ...forecast(adj, today), reissue: !!stage.reissue }, ret: forecast(retFrom(adj), today) };
   }
   const sub = st.sub ? { kind: 'act', date: st.sub } : forecast(adj, today);
   const ret = st.ret ? { kind: 'act', date: st.ret, grade: st.grade }
-    : { ...forecast(addWD(sub.date, days), today), awaiting: !!st.sub };
+    : { ...forecast(retFrom(sub.date), today), awaiting: !!st.sub };
   return { sub, ret };
 }
 
@@ -136,8 +142,9 @@ const byNumber = (a, b) => (a.title || '').localeCompare(b.title || '', undefine
  * @param {object[]} p.drawings  drawings snapshot rows
  * @param {Map}      [p.projects] project id → projects snapshot row (for period overrides)
  * @param {string}   p.today     YYYY-MM-DD (London)
+ * @param {Map}      [p.forecasts] itemId → { s4, s5, con } Programme Dates forecasts
  */
-export function buildTimeline({ items, drawings, projects, today }) {
+export function buildTimeline({ items, drawings, projects, today, forecasts }) {
   const byItem = new Map();
   for (const dw of drawings) {
     if (dw.archived) continue;
@@ -154,11 +161,12 @@ export function buildTimeline({ items, drawings, projects, today }) {
     const list = numbered.length ? numbered : all;
     const prd = !!item.noClientApproval;
     const project = projects?.get?.(item.projectId) || null;
+    const fcs = forecasts?.get?.(item.id) || null;
 
     const stages = {};
     let superseded = false;
     for (const st of STAGES) {
-      stages[st.key] = itemStage({ drawings: all, key: st.key, prd, item, project, superseded, today });
+      stages[st.key] = itemStage({ drawings: all, key: st.key, prd, item, project, superseded, today, fc: fcs ? fcs[st.key] || {} : null });
       if (stages[st.key].reissue) superseded = true;
     }
     const cells = Object.values(stages).flatMap(s => [s.sub, s.ret]).filter(Boolean);
@@ -177,7 +185,7 @@ export function buildTimeline({ items, drawings, projects, today }) {
       count: numbered.length || all.length,
       drawings: list.map(dw => ({
         id: dw.id, url: dw.url, title: dw.title, name: dw.name, rev: dw.rev,
-        stages: Object.fromEntries(STAGES.map(st => [st.key, drawingCells({ dw, key: st.key, prd, item, project, stage: stages[st.key], today })])),
+        stages: Object.fromEntries(STAGES.map(st => [st.key, drawingCells({ dw, key: st.key, prd, item, project, stage: stages[st.key], today, fc: fcs ? fcs[st.key] || {} : null })])),
       })),
       stages,
       overdue: cells.some(c => c.late > 0),

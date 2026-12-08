@@ -1,20 +1,19 @@
-// Programme: the Scheduling Tool's date engine inside the Hub.
+// Programme: every live item track on the Programme Dates engine — the same
+// forecast the Items page shows and edits (change dates on Workspace → Items).
 //   Review   (landing) items grouped by what they need from you
-//   Table    one row per item, stage by stage
+//   Table    one row per item track, stage by stage
 //   Timeline client reviews on a date axis
 //   Release  every submission by date — passed (issued / not recorded) and upcoming
-// One Filter and one Export cover every tab; ⚙ holds periods, minimums and
-// writing Adj dates to Notion. Dates are calculated in the browser from the
-// cached snapshots — the same engine and inputs the server writes from.
+// One Filter and one Export cover every tab; ⚙ holds the project periods.
 
 import { useCallback, useMemo, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Download, Filter, Settings2 } from 'lucide-react';
 import { PageShell, Card, SkeletonRows, cx, useToast } from '../../components/ui/index.js';
 import { ToolbarSelect, SearchBox } from '../../components/ui/table.jsx';
-import { useProgramme, useProgrammePlan } from '../../hooks/programme.js';
-import { RELEASE_STAGES, releaseRow } from '../../../hub-core/programme/release.js';
-import { toISO } from '../../../hub-core/programme/schedule.js';
+import { useProgramme } from '../../hooks/programme.js';
+import { RELEASE_STAGES, releaseRowFromView } from '../../../hub-core/programme/release.js';
+import { timelineForecasts } from '../../../hub-core/programme/dates-view.js';
 import { buildTimeline, STAGES } from '../../../hub-core/timeline.js';
 import { drawnByFor, drawnByIds } from '../../../hub-core/drawnBy.js';
 import { TimelineReport } from '../timeline/TimelineReport.jsx';
@@ -40,7 +39,8 @@ const SHOW = [
   { value: 'all', label: 'All items', test: () => true },
   { value: 'attention', label: 'Needs attention', test: i => ['fix', 'challenge', 'check'].includes(i.group) },
   { value: 'split', label: 'Split items', test: i => i.drawings.split },
-  { value: 'prog', label: 'Programme-driven', test: i => i.prog },
+  { value: 'tracks', label: 'Item tracks', test: i => !!i.track },
+  { value: 'pinned', label: 'Pinned dates', test: i => i.stages.some(s => s.pinned) || i.prod.pinned },
 ];
 const STAGE_NOW = [{ value: 'any', label: 'Any' }, { value: 's4', label: 'S4' }, { value: 's5', label: 'S5' }, { value: 'c01', label: 'A4.5 / PRD' }];
 const ATTENTION = new Set(['fix', 'challenge']);
@@ -63,7 +63,6 @@ export default function ProgrammePage() {
   const [exporting, setExporting] = useState(false);
 
   const { items: raw, today, data, live, isPending } = useProgramme(projectId);
-  const plan = useProgrammePlan(projectId);
   const projects = useMemo(() => new Map(data.projects.map(p => [p.id, p])), [data.projects]);
   const clients = useMemo(() => new Map(data.clients.map(c => [c.id, c.title])), [data.clients]);
   const team = useMemo(() => new Map(data.team.map(t => [t.id, t.title])), [data.team]);
@@ -96,10 +95,10 @@ export default function ProgrammePage() {
   const name = project?.title || 'All live projects';
   const fileBase = `${name.replace(/[^\w-]+/g, '-')}_${today.slice(2).replace(/-/g, '')}`;
   const timelineRows = useMemo(() => {
-    const ids = new Set(items.map(i => i.id));
+    const ids = new Set(items.map(i => i.itemId));
     const tasks = data.tasks.filter(t => ids.has(t.id));
     const drawnBy = drawnByFor(data.submissions);
-    return buildTimeline({ items: tasks, drawings: data.drawings, projects, today })
+    return buildTimeline({ items: tasks, drawings: data.drawings, projects, today, forecasts: timelineForecasts(items) })
       .map(r => ({ ...r, drawnBy: drawnByIds(drawnBy, r.id) }))
       .sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true }));
   }, [items, data.tasks, data.drawings, data.submissions, projects, today]);
@@ -108,36 +107,32 @@ export default function ProgrammePage() {
     setExporting(true);
     try { await fn(); } catch (e) { toast.show(`${label} failed: ${e.message}`, { tone: 'danger' }); } finally { setExporting(false); }
   };
-  const iso = d => (d ? toISO(d) : '');
   const exportGantt = () => run('Gantt export', async () => {
-    const { exportGanttWorkbook } = await import('../../../hub-core/programme/ganttExport.js');
+    const { exportGanttWorkbook, ganttFromView } = await import('../../../hub-core/programme/ganttExport.js');
     const its = items.filter(i => i.group !== 'idle');
+    const st = (i, k) => i.stages.find(s => s.key === k) || {};
     await exportGanttWorkbook({
       projectName: name,
-      items: its.map(i => ({ name: i.name, status: i.status, row: i.entry.row, c: i.entry.c })),
-      data: its.map(({ name: n, projectName, entry: { c, row } }) => ({
-        Project: projectName, Item: n, Status: row.status,
-        'S4 DT Start (Adj)': iso(c.dtStart1A), 'S4 Submission (Adj)': iso(c.sub1A), 'S4 Approval (Adj)': iso(c.s4A),
-        'S5 DT Start (Adj)': iso(c.st2A), 'S5 Submission (Adj)': iso(c.sub2A), 'S5 Approval (Adj)': iso(c.s5A),
-        'A4.5/PRD DT Start (Adj)': iso(c.stCA), 'A4.5/PRD Submission (Adj)': iso(c.subCA), 'A4.5/PRD Sign Off (Adj)': iso(c.c01SignOffAdj),
-        'Production (Adj)': iso(c.prodDateAdj), 'Target Production': row.prodDate || '', Float: c.floatDays ?? '',
-        Holds: (c.holdLabels || []).join('; '),
+      items: its.map(i => ({ name: i.name, status: i.status, gantt: ganttFromView(i), floatDays: i.prod.float, c: {} })),
+      data: its.map(i => ({
+        Project: i.projectName, Item: i.name, Track: i.track || '', Status: i.status,
+        'S4 DT Start': st(i, 's4').start?.date || '', 'S4 Submission': st(i, 's4').sub?.date || '', 'S4 Return': st(i, 's4').appr?.date || '',
+        'S5 DT Start': st(i, 's5').start?.date || '', 'S5 Submission': st(i, 's5').sub?.date || '', 'S5 Return': st(i, 's5').appr?.date || '',
+        'A4.5/PRD DT Start': st(i, 'c01').start?.date || '', 'A4.5/PRD Submission': st(i, 'c01').sub?.date || '', 'A4.5/PRD Sign Off': st(i, 'c01').appr?.date || '',
+        Production: i.prod.date || '', 'Production Baseline': i.prod.target || '', Float: i.prod.float ?? '',
+        Holds: i.holds.join('; '),
       })),
       fileName: `${fileBase}_Programme.xlsx`,
     });
   });
   const exportRelease = () => run('Release schedule export', async () => {
     const { exportReleaseWorkbook } = await import('../../../hub-core/programme/ganttExport.js');
-    await exportReleaseWorkbook({ projectName: name, rows: items.filter(i => i.group !== 'idle').map(i => releaseRow(i.entry.row, i.entry.c)), stages: RELEASE_STAGES, fileName: `${fileBase}_Release-Schedule.xlsx` });
+    await exportReleaseWorkbook({ projectName: name, rows: items.filter(i => i.group !== 'idle').map(releaseRowFromView), stages: RELEASE_STAGES, fileName: `${fileBase}_Release-Schedule.xlsx` });
   });
   const exportItems = () => run('Excel export', async () => {
     const { exportTimelineXlsx } = await import('../timeline/timelineXlsx.js');
     await exportTimelineXlsx({ rows: timelineRows, stages: STAGES, today, team, projects, filename: `${fileBase}_Items.xlsx`, grouped: !projectId });
   });
-
-  const planText = plan.data
-    ? plan.data.blocked.length ? `${plan.data.blocked.length} blocked by order check` : plan.data.changes.length ? `${plan.data.changes.reduce((a, c) => a + c.count, 0)} Adj dates to write` : 'Notion up to date'
-    : null;
 
   return (
     <PageShell
@@ -173,7 +168,7 @@ export default function ProgrammePage() {
             <MenuLabel>Items</MenuLabel>
             <label className="min-h-11 px-4 flex items-center gap-2.5 text-[14px] cursor-pointer">
               <input type="checkbox" checked={hideIdle === '1'} onChange={e => setHideIdle(e.target.checked ? '1' : '0')} className="w-[18px] h-[18px] accent-[var(--color-accent)]" />
-              Hide complete, omitted and unprogrammed
+              Hide complete, omitted and items with no Programme Dates
             </label>
             <span className="px-4 pb-3 text-[12px] text-muted">Applies to Review, Table and Timeline. Release always keeps complete items so passed issues show.</span>
             {filterCount > 0 && <MenuItem onClick={() => { setShow('all'); setStage('any'); setHideIdle('1'); }}>Clear filters</MenuItem>}
@@ -186,7 +181,7 @@ export default function ProgrammePage() {
               <MenuItem disabled={!timelineRows.length || exporting} onClick={() => { close(); exportItems(); }} desc="Collapsed item rows only">Item rows (Excel)</MenuItem>
             </>}
           </Menu>
-          <button type="button" onClick={() => setSettings(true)} aria-label="Programme settings — periods, minimums, write to Notion" title="Periods, minimums, write to Notion"
+          <button type="button" onClick={() => setSettings(true)} aria-label="Programme settings — project periods" title="Project periods"
             className="w-11 h-11 inline-flex items-center justify-center bg-transparent border border-line-strong text-text-2 cursor-pointer hover:bg-surface-hi">
             <Settings2 size={16} aria-hidden="true" />
           </button>
@@ -196,7 +191,7 @@ export default function ProgrammePage() {
       <div className="flex flex-wrap items-center justify-between gap-3 -mt-2">
         <span className="font-mono text-[12px] text-muted">
           {items.length} item{items.length === 1 ? '' : 's'}
-          {planText && <> · <button type="button" onClick={() => setSettings(true)} className={cx('bg-transparent border-0 p-0 font-mono text-[12px] cursor-pointer underline-offset-2 hover:underline', plan.data?.blocked.length ? 'text-danger' : plan.data?.changes.length ? 'text-accent' : 'text-ok')}>{planText}</button></>}
+          {' · Programme Dates · change dates on '}<Link to={`/workspace/items${projectId ? `?project=${projectId}` : ''}`} className="text-accent no-underline hover:underline">Workspace → Items</Link>
         </span>
         <Legend />
       </div>

@@ -49,7 +49,7 @@ function ItemTable({ items, today, onOpenReview }) {
                         <span className="text-[14px] font-medium leading-snug">{i.name}</span>
                         <span className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-muted">
                           {i.dwgFirst && <span>{i.dwgFirst}{i.dwgCount > 1 ? ` +${i.dwgCount - 1}` : ''}</span>}
-                          {i.prog && <Badge tone="accent">Programme</Badge>}
+                          {i.track && <Badge tone="accent">Track {i.track}</Badge>}
                           {i.drawings.split && <Badge tone="info">Split</Badge>}
                           {i.nca && <Badge>PRD</Badge>}
                         </span>
@@ -72,7 +72,7 @@ function ItemTable({ items, today, onOpenReview }) {
                         <StageGrid item={i} today={today} />
                         <DrawingGrid item={i} />
                         <span className="flex flex-wrap gap-4 text-[13px]">
-                          <button type="button" onClick={() => onOpenReview(i.id)} className="min-h-11 bg-transparent border-0 p-0 text-accent cursor-pointer">Review and edit inputs →</button>
+                          <button type="button" onClick={() => onOpenReview(i.id)} className="min-h-11 bg-transparent border-0 p-0 text-accent cursor-pointer">Review →</button>
                           <a href={i.url} target="_blank" rel="noreferrer" className="min-h-11 inline-flex items-center text-text-2">Open in Notion →</a>
                         </span>
                       </div>

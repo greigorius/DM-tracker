@@ -94,7 +94,7 @@ export default function ItemTrackerPage() {
   const { data: boot } = useBootstrap();
   const lookups = boot?.lookups || {};
   const prog = useProgramme(project);
-  const progOf = useMemo(() => new Map(prog.items.map(i => [bare(i.id), i])), [prog.items]);
+  const progOf = useMemo(() => new Map(prog.items.filter(i => !i.track).map(i => [bare(i.itemId), i])), [prog.items]);
   const dates = useProgrammeDates();
   const drafts = useDraftIds();
   const bicCtx = useMemo(() => bicContext(d.all), [d.all]);

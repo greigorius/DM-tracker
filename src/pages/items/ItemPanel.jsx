@@ -281,7 +281,7 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
       {!isCoord && (
         <Section title="Programme">
           <ProgrammeEditor item={item} ctx={dates?.ctx} today={today}
-            fallback={prog ? <StageGrid item={prog} today={today} /> : <span className="text-[13px] text-muted">Not on the programme (project not live, or item closed).</span>} />
+            fallback={<span className="text-[13px] text-muted">{prog ? 'No Programme Dates rows for this item yet.' : 'Not on the programme (project not live, or item closed).'}</span>} />
         </Section>
       )}
 

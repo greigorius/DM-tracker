@@ -1,0 +1,201 @@
+// What the Programme page shows for one item track, from the Programme Dates engine
+// (forecast.js via item-forecast.js) — the same dates the Items page shows and edits.
+// Same shape as view.js itemView (the old Tasks Adj engine), so the Programme tabs,
+// Projects lens and exports read one source.
+//
+// One view per item track with Programme Dates rows; an item with no rows gets one
+// idle view ("set it up on the Items page"). Main track id = item id; other tracks
+// `${itemId}::${track}`.
+
+import { itemTracks, itemForecast, pendingReverts, trackDrawings } from './item-forecast.js';
+import { engineRow } from './adapter.js';
+import { drawingBreakdown, wdBetween } from './schedule.js';
+
+const CLOSED_STATUS = /^(complete|omitted|design complete|close out|pc approved)$/i;
+const NAME = { s4: 'Approval issue', s5: 'Revision issue', c01: 'Construction issue' };
+const SUB_ACT = { s4: 'sub1ActDate', s5: 'sub2ActDate', c01: 'subCActDate' };
+const STATUS = { s4: 's4Status', s5: 's5Status' };
+const RANK = { C: 4, Rejected: 4, B: 3, A: 2, Approved: 2, NA: 1 };
+const worst = gs => (gs || []).reduce((w, g) => (!w || (RANK[g] || 0) > (RANK[w] || 0) ? g : w), null);
+
+export const trackViewId = (itemId, track = '') => (track ? `${itemId}::${track}` : itemId);
+
+/** The next date still to happen on a forecast (Items page rule): { label, date } */
+export function nextDate(stages, today) {
+  let best = null;
+  for (const s of stages || []) {
+    if (s.notRequired || s.noForecast || s.stage === 'Install') continue;
+    const f = s.reissue || s;
+    const signOff = s.stage === 'A4.5' || s.stage === 'PRD';
+    const cands = s.stage === 'Production'
+      ? [!s.subActual && ['Production', f.sub]]
+      : [!s.subActual || s.reissue ? [`${s.stage} Sub`, f.sub] : null, !s.apprActual || s.reissue ? [`${s.stage} ${signOff ? 'Sign-off' : 'Return'}`, f.appr] : null];
+    for (const c of cands) if (c && c[1] && c[1] >= today && (!best || c[1] < best.date)) best = { label: c[0], date: c[1] };
+  }
+  return best;
+}
+
+function stageView(key, s, row, today) {
+  const label = key === 'c01' ? (s?.stage === 'PRD' ? 'PRD' : 'A4.5') : key.toUpperCase();
+  if (!s || s.notRequired) return { key, label, name: NAME[key], na: true, notRequired: !!s?.notRequired, state: 'na' };
+  const re = s.reissue || null;
+  const f = re || s;
+  const closed = !!s.subActual && !re;
+  const pinned = re ? !!re.pinned : !!s.pinned;
+  const sub = { date: f.sub || null, kind: closed ? 'act' : pinned ? 'manual' : 'fc' };
+  const appr = { date: f.appr || null, kind: s.apprActual && !re ? 'act' : (f.apprOverride || s.apprOverride) ? 'manual' : 'fc' };
+  const start = { date: f.dtStart || null, kind: (f.startOverride || s.startOverride) ? 'manual' : closed && !s.dtStartAssumed ? 'act' : 'fc' };
+  const del = { date: f.dtDel || null, kind: closed ? 'act' : 'fc' };
+  const grade = STATUS[key] ? worst(row[STATUS[key]]) : s.grade || null;
+  const prog = row.mdsProgress?.[SUB_ACT[key]];
+  const issued = prog && !prog.unassigned && prog.done > 0 && prog.done < prog.n ? { done: prog.done, n: prog.n } : null;
+  const conflict = s.conflict || 0;
+  const passed = !closed && !s.noForecast && !!sub.date && sub.date < today;
+
+  let tag = 'Forecast', tone = 'muted';
+  if (s.noForecast) tag = 'Past drawing · no issue recorded';
+  else if (closed) { tag = s.apprActual ? `Issued · ${grade === 'Approved' || s.grade === 'Signed off' ? 'approved' : grade || 'returned'}` : 'Issued · awaiting'; tone = 'ok'; }
+  else if (re) { tag = `Reissue (back ${s.grade || 'C'})${pinned ? ' · pinned' : ''}`; tone = 'accent'; }
+  else if (pinned) { tag = 'Pinned'; tone = 'accent'; }
+  else if (f.early) { tag = `Latest for ${f.drivenBy}`; tone = 'accent'; }
+  if (!closed) {
+    if (conflict > 0) { tag = `Conflict · ${conflict}d short`; tone = 'danger'; }
+    else if (s.startPast) { tag = 'DT start passed'; tone = 'danger'; }
+    else if (passed) { tag = 'Date passed'; tone = 'danger'; }
+    else if (s.unverified) { tag = 'DT days unverified'; tone = 'accent'; }
+  }
+
+  return {
+    key, label, name: NAME[key], na: false, stage: s.stage,
+    state: closed ? 'closed' : re ? 'pending' : s.noForecast ? 'noForecast' : 'open',
+    tag, tone, grade, issued, start, del, sub, appr, passed, pinned,
+    conflict, achievable: conflict > 0 ? (f.earlySub || f.early?.sub || null) : null,
+    float: f.float ?? null, unverified: !!s.unverified, noForecast: !!s.noForecast,
+    baseline: s.baselineSub || null, variance: s.variance ?? null, rag: s.rag || null,
+    dtDays: f.dtDays ?? s.dtDays ?? null, dtSource: f.dtSource || s.dtSource || null,
+    notes: s.notes || [],
+    closedSub: re ? s.sub : null, closedAppr: re ? s.appr : null, statusC: !!re,
+    canStart: false, startManual: start.kind === 'manual',
+    past: !closed && s.startPast && start.date ? { key: 'start', date: start.date, days: wdBetween(start.date, today) } : null,
+  };
+}
+
+const short = s => s.label;
+
+/** One item track's view. `fc` = itemForecast result (null: no Programme Dates rows). */
+export function datesItemView({ task, track = '', fc, row, reverts = [], holds = [], today }) {
+  const keyOf = st => (st === 'S4' ? 's4' : st === 'S5' ? 's5' : st === 'A4.5' || st === 'PRD' ? 'c01' : null);
+  const by = {};
+  for (const s of fc || []) { const k = keyOf(s.stage); if (k) by[k] = s; }
+  const nca = !!row.noClientApproval;
+  const stages = fc ? ['s4', 's5', 'c01'].map(k => (nca && k !== 'c01' ? { key: k, label: k.toUpperCase(), name: NAME[k], na: true, state: 'na' } : stageView(k, by[k], row, today))) : [];
+  const live = stages.filter(s => !s.na);
+  const P = (fc || []).find(s => s.stage === 'Production') || null;
+  const I = (fc || []).find(s => s.stage === 'Install') || null;
+  const prod = {
+    date: P?.sub || null, kind: P ? (P.subActual ? 'act' : P.pinned ? 'manual' : 'fc') : null,
+    target: P?.baselineSub || null, float: P?.float ?? null, pinned: !!P?.pinned, conflict: P?.conflict || 0,
+    variance: P?.variance ?? null, rag: P?.rag || null,
+  };
+  const install = I?.sub || null;
+  const closed = CLOSED_STATUS.test(task.status || '');
+  const bd = drawingBreakdown(row);
+
+  // Flags (chips)
+  const flags = [];
+  for (const r of reverts) flags.push({ text: `${r.stage} C reverted to ${r.to}`, tone: 'danger' });
+  for (const s of live) {
+    if (s.conflict > 0) flags.push({ text: `${short(s)} ${s.conflict}d short`, tone: 'danger' });
+    else if (s.past) flags.push({ text: `${short(s)} DT start passed`, tone: 'danger' });
+    else if (s.passed) flags.push({ text: `${short(s)} date passed`, tone: 'danger' });
+    if (s.state === 'pending') flags.push({ text: `${short(s)} reissue`, tone: 'accent' });
+    if (s.unverified && s.state === 'open') flags.push({ text: `${short(s)} DT days unverified`, tone: 'accent' });
+    if (s.rag === 'Red' && s.state !== 'closed') flags.push({ text: `${short(s)} +${s.variance}d vs baseline`, tone: 'danger' });
+  }
+  if (prod.conflict > 0) flags.push({ text: `Production ${prod.conflict}d short`, tone: 'danger' });
+  else if (prod.rag === 'Red') flags.push({ text: `Production +${prod.variance}d vs baseline`, tone: 'danger' });
+  if (holds.length) flags.push({ text: `${holds.length} hold${holds.length === 1 ? '' : 's'}`, tone: 'info' });
+  if (bd.split) flags.push({ text: 'Split', tone: 'info' });
+
+  // Review group, reason and what to do (the fix is always on Workspace → Items)
+  const where = 'Adjust it on Workspace → Items (Programme).';
+  const dataNotes = live.flatMap(s => s.notes.filter(n => /ignored/i.test(n)).map(n => `${s.label}: ${n}`));
+  const conflictStage = live.find(s => s.conflict > 0) || (prod.conflict > 0 ? { label: 'Production', conflict: prod.conflict, achievable: null, sub: { date: prod.date } } : null);
+  const startPast = live.find(s => s.past);
+  const passed = live.find(s => s.passed);
+  const unverified = live.find(s => s.unverified && s.state === 'open');
+  const red = live.find(s => s.rag === 'Red' && s.state !== 'closed') || (prod.rag === 'Red' ? { label: 'Production', variance: prod.variance } : null);
+  let group = 'ok', reason = 'On track', todo = 'Nothing to do. Dates are forecast from the drawing schedule and the Programme Dates inputs.';
+  if (closed || !fc) {
+    group = 'idle';
+    reason = closed ? task.status : 'No Programme Dates rows';
+    todo = closed ? 'Nothing to programme.' : 'This item has no Programme Dates rows yet, so it has no forecast. Set it up from Workspace → Items.';
+  } else if (reverts.length) {
+    group = 'fix';
+    reason = `${reverts[0].stage} C grade reverted`;
+    todo = `${reverts[0].title}. The programme follows the drawings' current status, so the reissue has dropped out. Check the moved dates and Apply on Workspace → Items.`;
+  } else if (dataNotes.length) {
+    group = 'fix';
+    reason = 'Recorded dates out of order';
+    todo = `${dataNotes[0]}. Correct the date on the Master Drawing Schedule or the Programme Dates row.`;
+  } else if (conflictStage || startPast) {
+    group = 'challenge';
+    if (conflictStage) {
+      reason = `${conflictStage.label} ${conflictStage.conflict}d short`;
+      todo = `The ${conflictStage.label} date (${conflictStage.sub?.date || '—'}) needs ${conflictStage.conflict} more working day${conflictStage.conflict === 1 ? '' : 's'} than it allows${conflictStage.achievable ? `; the earliest it can go is ${conflictStage.achievable}` : ''}. Ask for a new date, or shorten DT days. ${where}`;
+    } else {
+      reason = `${startPast.label} DT start already passed`;
+      todo = `To make the ${startPast.label} date the DT needed to start on ${startPast.past.date}. Check the DT has started, set the DT start, or move the date. ${where}`;
+    }
+  } else if (passed || red) {
+    group = 'check';
+    if (passed) { reason = `${passed.label} date passed`; todo = `${passed.label} was due ${passed.sub.date} and hasn't been recorded. Record the issue on the drawing schedule if it has gone; otherwise move the pin. ${where}`; }
+    else { reason = `${red.label} +${red.variance}d vs baseline`; todo = `${red.label} is forecast ${red.variance} working day${red.variance === 1 ? '' : 's'} after the baseline. Accelerate, or issue a new baseline. ${where}`; }
+  } else if (unverified) {
+    // Provisional DT days are common (most items before S4): a flag, not a Check
+    reason = `On track · ${unverified.label} DT days provisional`;
+    todo = `${unverified.label} uses the provisional ${unverified.dtDays} DT days. Enter the real DT days when known. ${where}`;
+  }
+
+  return {
+    id: trackViewId(task.id, track), itemId: task.id, track,
+    name: track ? `${task.title || ''} · ${track}` : (task.title || ''), url: task.url, projectId: task.projectId, status: task.status,
+    prog: false, nca, reissueReason: null,
+    dwgFirst: row.mdsDwgFirst || null, dwgCount: row.mdsDwgCount || 0,
+    stages, prod, install, flags, group, reason, todo,
+    next: fc ? nextDate(fc, today) : null, closed,
+    drawings: bd, holds: holds.map(h => h.label), violations: [], dataIssues: dataNotes,
+    fc: fc || null, row,
+  };
+}
+
+/** Every track view for the given tasks. */
+export function datesItemViews(ctx, tasks, today) {
+  const out = [];
+  for (const task of tasks) {
+    const holds = ctx.holds[task.id] || [];
+    const tracks = itemTracks(ctx, task.id).filter(t => t.hasRows);
+    if (!tracks.length) {
+      out.push(datesItemView({ task, fc: null, row: engineRow(task, ctx.dwg.get(task.id) || [], holds), holds, today }));
+      continue;
+    }
+    for (const t of tracks) {
+      const fc = itemForecast(ctx, task, { today, track: t.track });
+      const row = engineRow(task, trackDrawings(ctx, task.id, t.track), holds);
+      out.push(datesItemView({ task, track: t.track, fc, row, reverts: pendingReverts(ctx, task.id, t.track), holds, today }));
+    }
+  }
+  return out;
+}
+
+/** Timeline report forecasts (hub-core/timeline.js `forecasts`): itemId → { s4, s5, con }, main track. */
+export function timelineForecasts(views) {
+  const out = new Map();
+  for (const v of views) {
+    if (v.track || !v.fc) continue;
+    const cell = s => (!s || s.na ? null : { sub: s.state === 'closed' ? null : s.sub.date, appr: s.appr.date, reissue: s.state === 'pending' });
+    const by = Object.fromEntries(v.stages.map(s => [s.key, s]));
+    out.set(v.itemId, { s4: cell(by.s4), s5: cell(by.s5), con: cell(by.c01) });
+  }
+  return out;
+}

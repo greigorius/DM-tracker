@@ -20,20 +20,8 @@ export function useProgrammeDates() {
   return { ctx, today, isPending: snaps.isPending };
 }
 
-// The next date still to happen on a forecast: { label, date }
-const LABEL = { sub: 'Sub', appr: 'Return', dtStart: 'DT start' };
-export function nextDate(stages, today) {
-  let best = null;
-  for (const s of stages || []) {
-    if (s.notRequired || s.noForecast || s.stage === 'Install') continue;
-    const f = s.reissue || s;
-    const cands = s.stage === 'Production'
-      ? [!s.subActual && ['Production', f.sub]]
-      : [!s.subActual || s.reissue ? [`${s.stage} ${LABEL.sub}`, f.sub] : null, !s.apprActual || s.reissue ? [`${s.stage} ${s.stage === 'A4.5' || s.stage === 'PRD' ? 'Sign-off' : LABEL.appr}`, f.appr] : null];
-    for (const c of cands) if (c && c[1] && c[1] >= today && (!best || c[1] < best.date)) best = { label: c[0], date: c[1] };
-  }
-  return best;
-}
+// The next date still to happen on a forecast: { label, date } (shared with the Programme page)
+export { nextDate } from '../../hub-core/programme/dates-view.js';
 
 /** One item track: saved forecast, draft forecast and what moved. */
 export function useItemForecast(ctx, item, draft, today, track = '') {

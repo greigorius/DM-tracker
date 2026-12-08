@@ -19,7 +19,7 @@ function bars(item) {
     const end = s.appr.date && s.appr.date >= s.sub.date ? s.appr.date : s.sub.date;
     out.push({
       key: s.key, stage: s.key, label: s.label, from: s.sub.date, to: end,
-      actual: s.sub.kind === 'act' && s.appr.kind === 'act', subActual: s.sub.kind === 'act', prog: s.sub.kind === 'prog',
+      actual: s.sub.kind === 'act' && s.appr.kind === 'act', subActual: s.sub.kind === 'act', prog: s.sub.kind === 'manual',
       tone: s.tone,
     });
   }
@@ -55,7 +55,7 @@ export function TimelineTab({ items, today, selected, onSelect, projectName }) {
         <div className="flex flex-wrap gap-x-5 gap-y-1.5 px-4 py-3 border-b border-line font-mono text-[11px] text-muted">
           <span className="inline-flex items-center gap-1.5"><span className="w-4 h-2.5 bg-text-2" aria-hidden="true" />Issued → approved</span>
           <span className="inline-flex items-center gap-1.5"><span className="w-4 h-2.5 border border-text-2 bg-[repeating-linear-gradient(135deg,transparent_0_3px,#B7BAC055_3px_5px)]" aria-hidden="true" />Forecast review</span>
-          <span className="inline-flex items-center gap-1.5"><span className="w-0.5 h-3 bg-accent" aria-hidden="true" />Client programme date</span>
+          <span className="inline-flex items-center gap-1.5"><span className="w-0.5 h-3 bg-accent" aria-hidden="true" />Pinned date</span>
           <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rotate-45 bg-text" aria-hidden="true" />Production</span>
           <span className="inline-flex items-center gap-1.5"><span className="w-0.5 h-3 bg-danger" aria-hidden="true" />Today</span>
           {Object.entries({ S4: 's4', S5: 's5', 'A4.5 / PRD': 'c01' }).map(([l, k]) => (
@@ -109,7 +109,7 @@ export function TimelineTab({ items, today, selected, onSelect, projectName }) {
 
       {sel && (
         <aside aria-label="Selected item" className="w-full xl:w-[360px] xl:shrink-0 flex flex-col gap-3">
-          <span className="section-label text-[11px]">{[sel.status, sel.prog && 'programme-driven'].filter(Boolean).join(' · ')}</span>
+          <span className="section-label text-[11px]">{[sel.status, sel.track && `track ${sel.track}`].filter(Boolean).join(' · ')}</span>
           <h2 className="m-0 text-[20px] font-semibold leading-tight">{sel.name}</h2>
           <Flags flags={sel.flags} max={6} />
           <span className="text-[14px] text-text-2">{sel.todo}</span>
