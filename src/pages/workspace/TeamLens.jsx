@@ -125,14 +125,15 @@ export default function TeamLens() {
 function ItemCard({ i, p, d, next, today }) {
   return (
     <li><Link to={`/workspace/items?item=${i.id}`} className="flex flex-col gap-1 px-3 py-2 bg-surface border border-line hover:border-line-strong no-underline text-text">
-      <span className="flex items-baseline justify-between gap-2">
-        <span className="text-[14px] font-medium truncate">{i.title}</span>
-        {next !== undefined && (next && !next.none
-          ? <span className={cx('font-mono text-[12px] whitespace-nowrap', next.late ? 'text-danger' : next.pinned ? 'text-info' : 'text-text-2')} title={`Next submission${next.track ? ` (track ${next.track})` : ''}${next.late ? ' — date passed, not issued' : next.pinned ? ' — pinned' : ' — forecast'}`}>
+      <span className="flex items-baseline justify-between gap-2 min-w-0">
+        <span className="flex-1 min-w-0 text-[14px] font-medium truncate" title={i.title}>{i.title}</span>
+        {next && !next.none && (
+          <span className={cx('shrink-0 font-mono text-[12px] whitespace-nowrap', next.late ? 'text-danger' : next.pinned ? 'text-info' : 'text-text-2')} title={`Next submission${next.track ? ` (track ${next.track})` : ''}${next.late ? ' — date passed, not issued' : next.pinned ? ' — pinned' : ' — forecast'}`}>
             {next.label} {fmt(next.date, next.date.slice(0, 4) !== today.slice(0, 4))}{next.late ? ' · late' : ''}
           </span>
-          : <span className="font-mono text-[11px] text-muted whitespace-nowrap" title="No date still to come">{next?.status || 'No date'}</span>)}
+        )}
       </span>
+      {next?.none && <span className="font-mono text-[12px] text-text-2" title="No date still to come: where the item has got to">{next.status || 'No programme dates yet'}</span>}
       <span className="flex flex-wrap items-center gap-1.5"><StatusPill status={i.status} tone="muted" />{i.bic && <Badge tone="muted">{i.bic}</Badge>}{has(i.dtIds, p.id) ? <Badge tone="ok">Lead</Badge> : <span title={`Item DT: ${i.dtIds.map(d.personName).filter(Boolean).join(', ') || 'none'}`}><Badge tone="info">Drawings</Badge></span>}{next?.issued && !next.none && <Badge tone="info">{next.issued.done}/{next.issued.n} issued</Badge>}<span className="font-mono text-[11px] text-muted truncate">{d.projects.get(i.projectId)}</span></span>
     </Link></li>
   );
