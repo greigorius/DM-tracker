@@ -14,7 +14,7 @@ import { EmailPreview } from '../team/EmailPreview.jsx';
 import { WorkspaceShell } from './WorkspaceShell.jsx';
 import { addDays } from '../../../hub-core/derive.js';
 import { useProgramme } from '../../hooks/programme.js';
-import { nextSubmission, DESIGN_CLOSED } from '../../../hub-core/programme/dates-view.js';
+import { nextSubmission, itemPosition, DESIGN_CLOSED } from '../../../hub-core/programme/dates-view.js';
 import { fmt } from '../../../hub-core/programme/view.js';
 
 const ROLE_ORDER = { DT: 0, DM: 1, DC: 2, Outsourced: 3 };
@@ -127,13 +127,13 @@ function ItemCard({ i, p, d, next, today }) {
     <li><Link to={`/workspace/items?item=${i.id}`} className="flex flex-col gap-1 px-3 py-2 bg-surface border border-line hover:border-line-strong no-underline text-text">
       <span className="flex items-baseline justify-between gap-2">
         <span className="text-[14px] font-medium truncate">{i.title}</span>
-        {next !== undefined && (next
+        {next !== undefined && (next && !next.none
           ? <span className={cx('font-mono text-[12px] whitespace-nowrap', next.late ? 'text-danger' : next.pinned ? 'text-info' : 'text-text-2')} title={`Next submission${next.track ? ` (track ${next.track})` : ''}${next.late ? ' — date passed, not issued' : next.pinned ? ' — pinned' : ' — forecast'}`}>
             {next.label} {fmt(next.date, next.date.slice(0, 4) !== today.slice(0, 4))}{next.late ? ' · late' : ''}
           </span>
-          : <span className="font-mono text-[11px] text-muted whitespace-nowrap">No date</span>)}
+          : <span className="font-mono text-[11px] text-muted whitespace-nowrap" title="No date still to come">{next?.status || 'No date'}</span>)}
       </span>
-      <span className="flex flex-wrap items-center gap-1.5"><StatusPill status={i.status} tone="muted" />{i.bic && <Badge tone="muted">{i.bic}</Badge>}{has(i.dtIds, p.id) ? <Badge tone="ok">Lead</Badge> : <span title={`Item DT: ${i.dtIds.map(d.personName).filter(Boolean).join(', ') || 'none'}`}><Badge tone="info">Drawings</Badge></span>}{next?.issued && <Badge tone="info">{next.issued.done}/{next.issued.n} issued</Badge>}<span className="font-mono text-[11px] text-muted truncate">{d.projects.get(i.projectId)}</span></span>
+      <span className="flex flex-wrap items-center gap-1.5"><StatusPill status={i.status} tone="muted" />{i.bic && <Badge tone="muted">{i.bic}</Badge>}{has(i.dtIds, p.id) ? <Badge tone="ok">Lead</Badge> : <span title={`Item DT: ${i.dtIds.map(d.personName).filter(Boolean).join(', ') || 'none'}`}><Badge tone="info">Drawings</Badge></span>}{next?.issued && !next.none && <Badge tone="info">{next.issued.done}/{next.issued.n} issued</Badge>}<span className="font-mono text-[11px] text-muted truncate">{d.projects.get(i.projectId)}</span></span>
     </Link></li>
   );
 }
@@ -147,7 +147,7 @@ function PersonPeek({ p, d, todos, lookups, people, suppliers, project, onEmail 
   const nextOf = useMemo(() => {
     const by = new Map();
     for (const v of progItems) { if (!by.has(v.itemId)) by.set(v.itemId, []); by.get(v.itemId).push(v); }
-    return id => nextSubmission(by.get(id) || [], progToday);
+    return id => { const vs = by.get(id) || []; return nextSubmission(vs, progToday) || { none: true, status: itemPosition(vs) }; };
   }, [progItems, progToday]);
   const inProject = ids => !project || d.items_.get(ids?.[0])?.projectId === project;
   const projectOf = ids => d.projects.get(d.items_.get(ids?.[0])?.projectId) || 'No project';

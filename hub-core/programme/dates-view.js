@@ -266,3 +266,34 @@ export function nextSubmission(views, today) {
   }
   return best;
 }
+
+// ── Where an item has got to (when there's no date still to come) ─────────────
+const dm = iso => { const [, m, d] = iso.split('-'); return `${Number(d)} ${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m) - 1]}`; };
+
+/**
+ * A short status for an item with no current / upcoming stage dates, e.g.
+ * "A4.5 signed off 8 Dec", "S5 issued 3 Dec · awaiting return", "S4 returned B 12 Nov".
+ * From the furthest issued stage of its forecast, else the furthest drawing position.
+ */
+export function itemPosition(views) {
+  let best = null;
+  for (const v of views || []) {
+    const done = (v.stages || []).filter(s => !s.na && s.state === 'closed');
+    const s = done[done.length - 1];
+    if (s) {
+      const signOff = s.key === 'c01';
+      const text = s.appr?.kind === 'act'
+        ? `${s.label} ${signOff ? 'signed off' : `returned${s.grade ? ` ${s.grade}` : ''}`}${s.appr.date ? ` ${dm(s.appr.date)}` : ''}`
+        : `${s.label} issued${s.sub?.date ? ` ${dm(s.sub.date)}` : ''} · awaiting ${signOff ? 'sign-off' : 'return'}`;
+      const rank = ['s4', 's5', 'c01'].indexOf(s.key) * 2 + (s.appr?.kind === 'act' ? 1 : 0);
+      if (!best || rank > best.rank) best = { rank, text: `${text}${v.track ? ` (${v.track})` : ''}` };
+    }
+  }
+  if (best) return best.text;
+  // No forecast: the furthest counted drawing on the drawing schedule
+  const dwgs = (views || []).flatMap(v => v.drawings?.dwgs || []).filter(d => d.counted);
+  const top = dwgs.reduce((m, d) => (!m || d.pos.step > m.pos.step ? d : m), null);
+  if (!top) return null;
+  if (!top.pos.step) return 'Not issued yet';
+  return `${top.pos.label.replace(' status', ' returned')}${top.pos.status ? ` ${top.pos.status}` : ''}${top.pos.date ? ` ${dm(top.pos.date)}` : ''}`;
+}

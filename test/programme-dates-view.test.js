@@ -115,3 +115,14 @@ test('next submission: earliest unissued submission across tracks', () => {
   assert.equal(nextSubmission([], TODAY), null);
   assert.ok(DESIGN_CLOSED.test('In Production') && DESIGN_CLOSED.test('Design Complete') && !DESIGN_CLOSED.test('In Progress'));
 });
+
+import { itemPosition } from '../hub-core/programme/dates-view.js';
+
+test('itemPosition: furthest issued stage, else the furthest drawing', () => {
+  const st = (key, label, state, sub, appr, apprKind, grade) => ({ key, label, state, na: false, sub: { date: sub }, appr: { date: appr, kind: apprKind }, grade });
+  assert.equal(itemPosition([{ stages: [st('s4', 'S4', 'closed', '2026-10-01', '2026-10-15', 'act', 'B'), st('s5', 'S5', 'closed', '2026-11-01', '2026-11-15', 'act', 'A'), st('c01', 'A4.5', 'closed', '2026-12-01', '2026-12-08', 'act')] }]), 'A4.5 signed off 8 Dec');
+  assert.equal(itemPosition([{ stages: [st('s4', 'S4', 'closed', '2026-10-01', '2026-10-15', 'act', 'B'), st('s5', 'S5', 'closed', '2026-12-03', '2026-12-17', 'fc')] }]), 'S5 issued 3 Dec · awaiting return');
+  assert.equal(itemPosition([{ stages: [], drawings: { dwgs: [{ counted: true, pos: { step: 2, label: 'S4 status', status: 'B', date: '2026-11-12' } }] } }]), 'S4 returned B 12 Nov');
+  assert.equal(itemPosition([{ stages: [], drawings: { dwgs: [{ counted: true, pos: { step: 0, label: 'Not issued' } }] } }]), 'Not issued yet');
+  assert.equal(itemPosition([]), null);
+});

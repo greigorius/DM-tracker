@@ -2,7 +2,7 @@
 // snapshot rows (no SDK import), so the browser and the server share them.
 
 import { addDays } from './derive.js';
-import { DESIGN_CLOSED } from './programme/dates-view.js';
+import { DESIGN_CLOSED, itemPosition } from './programme/dates-view.js';
 
 export const TODO_STATUSES = ['Not Started', 'In Progress', 'Blocked', 'Done', 'Not Required'];
 // Done and Not Required both close a to-do (Not Required keeps relations and history instead of deleting).
@@ -98,7 +98,7 @@ export function dtItemsFor(dt, { tasks = [], drawings = [], views = [] }) {
         .map(st => ({ label: `${st.label}${st.state === 'pending' ? ' reissue' : ''}${v.track ? ` · ${v.track}` : ''}`, start: st.start?.date || null, del: st.del?.date || null })))
         .sort((x, y) => (x.start || x.del || '9999').localeCompare(y.start || y.del || '9999'));
       const first = stages.reduce((m, st) => { const x = st.start || st.del; return !m || (x && x < m) ? x : m; }, null);
-      return { itemId: i.id, title: i.title || 'Untitled', projectId: i.projectId || null, stages, noDates: !stages.length, first: first || '9999' };
+      return { itemId: i.id, title: i.title || 'Untitled', projectId: i.projectId || null, stages, noDates: !stages.length, status: stages.length ? null : itemPosition(vs) || 'No programme dates yet', first: first || '9999' };
     })
     .sort((a, b) => a.first.localeCompare(b.first) || a.title.localeCompare(b.title, undefined, { numeric: true }));
 }
@@ -186,7 +186,7 @@ ${table([['Item', '40%'], ['Stage', '16%'], ['DT start', '20%'], ['DT delivery',
     items.map(it => {
       const proj = projectsById.get(it.projectId) || '';
       const name = `${esc(it.title)}${proj ? `<br><span style="color:#888888;font-size:11px;">${esc(proj)}</span>` : ''}`;
-      if (it.noDates) return `<tr><td style="${td}">${name}</td><td colspan="3" style="${td}color:#999999;">No programme dates yet</td></tr>`;
+      if (it.noDates) return `<tr><td style="${td}">${name}</td><td colspan="3" style="${td}color:#555555;">${esc(it.status || 'No programme dates yet')}</td></tr>`;
       return it.stages.map((st, k) => `<tr><td style="${td}${k ? 'border-top:0;' : ''}">${k ? '' : name}</td><td style="${td}white-space:nowrap;">${esc(st.label)}</td><td style="${td}white-space:nowrap;">${dtDate(st.start)}</td><td style="${td}white-space:nowrap;">${dtDate(st.del, true)}</td></tr>`).join('\n');
     }).join('\n'))}
 <p style="margin:0 0 18px;"></p>` : '';
@@ -227,7 +227,7 @@ ${allHtml}
   const tableLines = [
     summaryParts.join(' · '), '',
     ...(items.length ? ['YOUR ITEMS', ...items.flatMap(it => [`  ${it.title}${projectsById.get(it.projectId) ? ` (${projectsById.get(it.projectId)})` : ''}`,
-      ...(it.noDates ? ['    No programme dates yet'] : it.stages.map(st => `    ${st.label}: DT start ${st.start ? shortDate(st.start) : '—'} · DT delivery ${st.del ? shortDate(st.del) : '—'}${st.del && st.del < today ? ` LATE (${daysLate(st.del, today)} d)` : ''}`))]), ''] : []),
+      ...(it.noDates ? [`    ${it.status || 'No programme dates yet'}`] : it.stages.map(st => `    ${st.label}: DT start ${st.start ? shortDate(st.start) : '—'} · DT delivery ${st.del ? shortDate(st.del) : '—'}${st.del && st.del < today ? ` LATE (${daysLate(st.del, today)} d)` : ''}`))]), ''] : []),
     'NEEDS ATTENTION',
     ...(urgent.length ? urgent.map(r => `${line(r)} | ${itemLabel(r.itemIds)}`) : ['  Nothing overdue, blocking or due in the next two weeks.']), '',
     'EVERYTHING, BY ITEM',
