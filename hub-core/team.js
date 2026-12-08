@@ -115,7 +115,8 @@ export function dtItemsFor(dt, { tasks = [], drawings = [], views = [] }) {
       const vs = byItem.get(i.id) || [];
       const stages = vs.flatMap(v => (v.stages || [])
         .filter(st => !st.na && st.state !== 'closed' && !st.noForecast && (st.start?.date || st.del?.date))
-        .map(st => ({ label: `${st.label}${st.state === 'pending' ? ' reissue' : ''}${v.track ? ` · ${v.track}` : ''}`, start: st.start?.date || null, del: st.del?.date || null })));
+        .map(st => ({ label: `${st.label}${st.state === 'pending' ? ' reissue' : ''}${v.track ? ` · ${v.track}` : ''}`, start: st.start?.date || null, del: st.del?.date || null })))
+        .sort((x, y) => (x.start || x.del || '9999').localeCompare(y.start || y.del || '9999'));
       const first = stages.reduce((m, st) => { const x = st.start || st.del; return !m || (x && x < m) ? x : m; }, null);
       return { itemId: i.id, title: i.title || 'Untitled', projectId: i.projectId || null, stages, noDates: !stages.length, first: first || '9999' };
     })
