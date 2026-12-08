@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDtEmail, teamIssues, teamErrorCount, todoStatus, weekCommencing, groupByItem, isOpenTodo, isClosedTodoStatus } from '../hub-core/team.js';
+import { buildDtEmail, programmeChangesFor, teamIssues, teamErrorCount, todoStatus, weekCommencing, groupByItem, isOpenTodo, isClosedTodoStatus } from '../hub-core/team.js';
 import { actionStatusSet } from '../src/pages/actions/model.js';
 import { mappers } from '../hub-core/mappers.js';
 
@@ -136,4 +136,25 @@ test('team issues and error count', () => {
   assert.equal(i.blockedNoLink.length, 1);
   assert.equal(i.dtActionNoPerson.length, 1);
   assert.equal(teamErrorCount(i), 5);
+});
+
+test('programme changes: DT on the item or a drawing, last 14 days, shown first in the email', () => {
+  const itemsDt = new Map([['i1', { id: 'i1', title: 'Suffix 200', projectId: 'p1', dtIds: ['dt1'] }], ['i2', { id: 'i2', title: 'Suffix 110', projectId: 'p1' }], ['i3', { id: 'i3', title: 'Suffix 300' }]]);
+  const act = (id, itemId, at, o) => ({ id, tag: '#programme', itemIds: [itemId], at, title: 'Programme revised', detail: 'S5 Submission: 12/01/27 → 19/01/27\nProduction: 04/02/27 → 11/02/27\n\nclient programme 26/11', ...o });
+  const activity = [
+    act('a1', 'i1', '2026-11-01'),
+    act('a2', 'i2', '2026-10-29T10:00:00Z'),          // drawing DT
+    act('a3', 'i1', '2026-10-01'),                    // too old
+    act('a4', 'i3', '2026-11-01'),                    // not this DT's item
+    act('a5', 'i1', '2026-11-01', { tag: '#note' }),  // not a programme entry
+  ];
+  const drawings = [{ id: 'd1', itemIds: ['i2'], dtIds: ['dt1'] }];
+  const p = programmeChangesFor(dt, { activity, itemsById: itemsDt, drawings, today });
+  assert.deepEqual(p.map(x => x.itemId), ['i1', 'i2']);
+  assert.deepEqual(p[0].lines, ['S5 Submission: 12/01/27 → 19/01/27', 'Production: 04/02/27 → 11/02/27'], 'note after the blank line left out');
+  const e = buildDtEmail({ dt, todos: [], programme: p, itemsById: itemsDt, projectsById: projects, today });
+  assert.ok(!e.empty, 'programme changes alone make an email');
+  assert.match(e.tableHtml, /Programme changes/);
+  assert.ok(e.tableHtml.indexOf('Programme changes') < e.tableHtml.indexOf('Needs attention'));
+  assert.match(e.tableText, /PROGRAMME CHANGES\n  Suffix 200/);
 });

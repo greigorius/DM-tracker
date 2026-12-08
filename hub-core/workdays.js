@@ -13,9 +13,11 @@ export const UK_HOLIDAYS = new Set([
 const toUTC = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
 const fromUTC = d => d.toISOString().slice(0, 10);
 
+// Christmas shutdown 23 Dec – 4 Jan inclusive, every year (same as programme/schedule.js)
+const inShutdown = iso => { const m = +iso.slice(5, 7), d = +iso.slice(8, 10); return (m === 12 && d >= 23) || (m === 1 && d <= 4); };
 export function isWorkday(iso) {
   const day = toUTC(iso).getUTCDay();
-  return day !== 0 && day !== 6 && !UK_HOLIDAYS.has(iso);
+  return day !== 0 && day !== 6 && !inShutdown(iso) && !UK_HOLIDAYS.has(iso);
 }
 
 // Move forward to the next working day (unchanged if it already is one)

@@ -14,12 +14,17 @@
 //   - first issue of the next stage: previous return + mobilisation + DT Days + QA
 //   - nothing issued yet in the first stage: the item's forecast (Programme Dates),
 //     else today + DT Days + QA
+// Where the item (the drawing's track) has a forecast for a stage still open — first
+// issue or reissue — that date is used for every drawing still to issue in that stage,
+// so DM pins, sliders, overrides and back-scheduling (Items page) show here too.
+// The item forecast is calculated live from the snapshots (same engine as the Items page).
 // S5 is skipped when the drawing's S5 Status is NA or the item's S5 is Not Required.
 // The item's Current baseline is the marker per stage, with RAG against the drawing's issue.
 
 import { addWD, toISO, toDate, wdBetween, resolveProjectPeriods } from './programme/schedule.js';
 import { engineProject } from './programme/adapter.js';
 import { PROVISIONAL_DT_DAYS, AMBER_BAND_WD, PAST_DRAWING } from './programme/forecast.js';
+import { programmeContext, itemForecast } from './programme/item-forecast.js';
 
 export const REV_STAGES = [
   { key: 's4', label: 'S4', subStage: 'S4', pd: 'S4', mds: d => ({ issued: d.s4?.submitted, grade: d.s4?.status, graded: d.s4?.statusDate }), review: 'clientReview', dt: null, mdsStage: /^S4/ },
@@ -73,7 +78,21 @@ function actualsFromSubmissions(subs) {
  * @param tasks, projects         snapshot rows (item status / NCA, project periods)
  * @returns Map drawingId → { s4, s5, c01, prd: Entry[] | null, meta: { [stageKey]: { baseline, variance, rag, unverified, skipped } } }
  */
-export function buildDrawingRevs({ drawings = [], submissions = [], programmeRows = [], tasks = [], projects = [], today = '' }) {
+export function buildDrawingRevs({ drawings = [], submissions = [], programmeRows = [], tasks = [], projects = [], variations = [], rfis = [], today = '' }) {
+  // Live item forecast per item track (Programme Dates engine), built lazily
+  const pctx = programmeContext({ tasks, drawings, variations, rfis, projects, programme: programmeRows });
+  const fcCache = new Map();
+  const itemFcOf = (task, track) => {
+    if (!task) return null;
+    const tr = pctx.byItem.get(task.id)?.has(track) ? track : '';
+    const k = `${task.id}|${tr}`;
+    if (!fcCache.has(k)) {
+      let f = null;
+      try { f = itemForecast(pctx, task, { today, track: tr }); } catch { f = null; }
+      fcCache.set(k, f ? Object.fromEntries(f.map(x => [x.stage, x])) : null);
+    }
+    return fcCache.get(k);
+  };
   const subsBy = new Map();
   for (const s of submissions) {
     if (s.archived) continue;
@@ -95,7 +114,9 @@ export function buildDrawingRevs({ drawings = [], submissions = [], programmeRow
     if (d.archived) continue;
     const itemId = d.itemIds?.[0];
     const task = taskBy.get(itemId);
-    const pd = pdBy.get(itemId) || {};
+    const track = (d.track || '').trim();
+    const pd = pctx.byItem.get(itemId)?.get(track) || pdBy.get(itemId) || {};
+    const ifc = itemFcOf(task, track);
     const P = resolveProjectPeriods(engineProject(projBy.get(task?.projectId))).values;
     const subs = subsBy.get(d.id) || [];
     const counted = d.type === 'Drawing';
@@ -154,7 +175,10 @@ export function buildDrawingRevs({ drawings = [], submissions = [], programmeRow
       const canForecast = counted && live && st.pd && !DONE_DRAWING.has(d.status) && !startedAfter[st.key];
 
       if (canForecast) {
-        const itemFc = row?.forecast?.sub || null;
+        // The item's open cycle in this stage (first issue or reissue), if it has one
+        const fs = ifc?.[nca && st.key === 'c01' ? 'PRD' : st.pd];
+        const open = fs && !fs.notRequired && !fs.noForecast && (!fs.subActual || fs.reissue) ? (fs.reissue || fs) : null;
+        const itemFc = open?.sub || row?.forecast?.sub || null;
         const last = entries.at(-1);
         // Return of the last issue, if not graded yet
         if (last && !last.result) {
@@ -163,7 +187,9 @@ export function buildDrawingRevs({ drawings = [], submissions = [], programmeRow
         const needsIssue = !last || REISSUE.has(last.result?.grade);
         if (needsIssue) {
           let issueDate, why;
-          if (last) {                                   // reissue after C, from the return
+          if (open?.sub) {                              // the item's programme for this stage (pins, sliders, overrides)
+            issueDate = open.sub; why = 'item';
+          } else if (last) {                            // reissue after C, from the return
             const redo = (firstIssue && !nca ? P.revisionIssue : P[st.dt] ?? P.revisionIssue) + qa;
             issueDate = wd(last.result.date || last.issued.date, redo); why = 'reissue';
           } else if (prevReturn) {                       // next stage, chained from this drawing's previous return
@@ -176,7 +202,7 @@ export function buildDrawingRevs({ drawings = [], submissions = [], programmeRow
           entries.push({
             rev: flight?.revision || nextRev(knownRev || (st.mdsStage.test(d.stage || '') ? null : d.rev), st.key),
             issued: { date: issueDate, kind: 'fc' },
-            result: review ? { date: wd(issueDate, review), kind: 'fc', grade: null } : { date: issueDate, kind: 'fc', grade: null },
+            result: review ? { date: why === 'item' && open?.appr && open.appr >= issueDate ? open.appr : wd(issueDate, review), kind: 'fc', grade: null } : { date: issueDate, kind: 'fc', grade: null },
             note: flight ? IN_FLIGHT[flight.status] : unverified ? 'S4 DT Days provisional (10)' : null,
             inFlight: !!flight, url: flight?.url,
           });
