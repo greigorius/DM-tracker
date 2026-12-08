@@ -158,3 +158,31 @@ test('programme changes: DT on the item or a drawing, last 14 days, shown first 
   assert.ok(e.tableHtml.indexOf('Programme changes') < e.tableHtml.indexOf('Needs attention'));
   assert.match(e.tableText, /PROGRAMME CHANGES\n  Suffix 200/);
 });
+
+import { dtItemsFor } from '../hub-core/team.js';
+
+test('DT items: open items (item DT or drawing DT) with DT start / delivery of current and upcoming stages', () => {
+  const dt = { id: 'dt1', title: 'Xavi Querol', role: 'DT' };
+  const st = (key, label, state, start, del) => ({ key, label, state, na: false, start: { date: start }, del: { date: del }, sub: { date: del } });
+  const tasks = [
+    { id: 'a', title: 'A open', projectId: 'p', status: 'In Progress', dtIds: ['dt1'] },
+    { id: 'b', title: 'B via drawing', projectId: 'p', status: 'In Progress', dtIds: [] },
+    { id: 'c', title: 'C in production', projectId: 'p', status: 'In Production', dtIds: ['dt1'] },
+    { id: 'd', title: 'D other DT', projectId: 'p', status: 'In Progress', dtIds: ['x'] },
+  ];
+  const drawings = [{ id: 'w', itemIds: ['b'], dtIds: ['dt1'] }];
+  const views = [
+    { itemId: 'a', track: '', stages: [st('s4', 'S4', 'closed', '2026-10-01', '2026-10-10'), st('s5', 'S5', 'open', '2026-12-01', '2026-12-10'), st('c01', 'A4.5', 'open', '2027-01-05', '2027-01-08')] },
+  ];
+  const items = dtItemsFor(dt, { tasks, drawings, views });
+  assert.deepEqual(items.map(i => i.title), ['A open', 'B via drawing']);
+  assert.deepEqual(items[0].stages.map(s => s.label), ['S5', 'A4.5'], 'issued S4 left out');
+  assert.equal(items[1].noDates, true);
+  const e = buildDtEmail({ dt, items, itemsById: new Map(tasks.map(t => [t.id, t])), projectsById: new Map([['p', '24-367']]), today: '2026-12-15' });
+  assert.match(e.html, /Your items/);
+  assert.match(e.html, /DT delivery/);
+  assert.match(e.html, /5 d late/, 'S5 DT delivery 10 Dec passed');
+  assert.match(e.tableText, /YOUR ITEMS/);
+  assert.doesNotMatch(e.html, /Submission/);
+  assert.equal(e.meta.itemCount, 2);
+});

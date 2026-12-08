@@ -2,6 +2,7 @@
 // snapshot rows (no SDK import), so the browser and the server share them.
 
 import { addDays } from './derive.js';
+import { DESIGN_CLOSED } from './programme/dates-view.js';
 
 export const TODO_STATUSES = ['Not Started', 'In Progress', 'Blocked', 'Done', 'Not Required'];
 // Done and Not Required both close a to-do (Not Required keeps relations and history instead of deleting).
@@ -96,15 +97,42 @@ export function programmeChangesFor(dt, { activity = [], itemsById, drawings = [
 }
 
 /**
+ * A DT's open items (item DT, or DT on one of its drawings), still in design: In
+ * Production and beyond counts as design complete. Each with the DT start and DT
+ * delivery of its current and upcoming stages, from the Programme page views
+ * (dates-view.js, Programme Dates engine). Sorted by the earliest DT date.
+ * [{ itemId, title, projectId, stages: [{ label, start, del }], noDates }]
+ */
+export function dtItemsFor(dt, { tasks = [], drawings = [], views = [] }) {
+  const bare = id => String(id || '').replace(/-/g, '');
+  const viaDrawings = new Set();
+  for (const d of drawings) if (!d.archived && (d.dtIds || []).includes(dt.id)) for (const i of d.itemIds || []) viaDrawings.add(bare(i));
+  const byItem = new Map();
+  for (const v of views) { if (!byItem.has(v.itemId)) byItem.set(v.itemId, []); byItem.get(v.itemId).push(v); }
+  return tasks
+    .filter(i => !i.archived && i.status !== 'Omitted' && !DESIGN_CLOSED.test(i.status || '') && ((i.dtIds || []).includes(dt.id) || viaDrawings.has(bare(i.id))))
+    .map(i => {
+      const vs = byItem.get(i.id) || [];
+      const stages = vs.flatMap(v => (v.stages || [])
+        .filter(st => !st.na && st.state !== 'closed' && !st.noForecast && (st.start?.date || st.del?.date))
+        .map(st => ({ label: `${st.label}${st.state === 'pending' ? ' reissue' : ''}${v.track ? ` · ${v.track}` : ''}`, start: st.start?.date || null, del: st.del?.date || null })));
+      const first = stages.reduce((m, st) => { const x = st.start || st.del; return !m || (x && x < m) ? x : m; }, null);
+      return { itemId: i.id, title: i.title || 'Untitled', projectId: i.projectId || null, stages, noDates: !stages.length, first: first || '9999' };
+    })
+    .sort((a, b) => a.first.localeCompare(b.first) || a.title.localeCompare(b.title, undefined, { numeric: true }));
+}
+
+/**
  * One DT's email. `todos` / `actions` are all rows; scope is applied here.
- * `programme` = programmeChangesFor(...) rows, shown first as "Programme changes".
+ * `items` = dtItemsFor(...) rows, shown first as "Your items" (DT start / delivery of current and
+ * upcoming stages). `programme` = programmeChangesFor(...) rows, shown next as "Programme changes".
  * Returns { empty: true } when the DT has nothing open and no programme changes.
  */
-export function buildDtEmail({ dt, todos = [], actions = [], programme = [], itemsById, projectsById, today, windowDays = EMAIL_WINDOW_DAYS }) {
+export function buildDtEmail({ dt, todos = [], actions = [], programme = [], items = [], itemsById, projectsById, today, windowDays = EMAIL_WINDOW_DAYS }) {
   const windowEnd = addDays(today, windowDays);
   const { tasks, acts } = emailRows(dt, todos, actions);
   const rows = [...tasks, ...acts];
-  if (!rows.length && !programme.length) return { dtId: dt.id, empty: true };
+  if (!rows.length && !programme.length && !items.length) return { dtId: dt.id, empty: true };
 
   const late = r => isOverdue(r, today);
   const soon = r => !!r.end && r.end <= windowEnd;
@@ -157,12 +185,26 @@ ${body}
     }).join('\n'),
   );
 
+  // Your items: one row per current / upcoming stage; DT delivery passed shows red
+  const dtDate = (iso, isDel) => (!iso ? '<span style="color:#999999;">—</span>'
+    : isDel && iso < today ? `<span style="color:#c0392b;font-weight:bold;">${shortDate(iso)} · ${daysLate(iso, today)} d late</span>` : shortDate(iso));
+  const itemsHtml = items.length ? `<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Your items</p>
+${table([['Item', '40%'], ['Stage', '16%'], ['DT start', '20%'], ['DT delivery', '24%']],
+    items.map(it => {
+      const proj = projectsById.get(it.projectId) || '';
+      const name = `${esc(it.title)}${proj ? `<br><span style="color:#888888;font-size:11px;">${esc(proj)}</span>` : ''}`;
+      if (it.noDates) return `<tr><td style="${td}">${name}</td><td colspan="3" style="${td}color:#999999;">No programme dates yet</td></tr>`;
+      return it.stages.map((st, k) => `<tr><td style="${td}${k ? 'border-top:0;' : ''}">${k ? '' : name}</td><td style="${td}white-space:nowrap;">${esc(st.label)}</td><td style="${td}white-space:nowrap;">${dtDate(st.start)}</td><td style="${td}white-space:nowrap;">${dtDate(st.del, true)}</td></tr>`).join('\n');
+    }).join('\n'))}
+<p style="margin:0 0 18px;"></p>` : '';
+
   const progHtml = programme.length ? `<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Programme changes</p>
 ${table([['Item', '28%'], ['Changed', '14%'], ['New dates', '58%']],
     programme.map(p => `<tr><td style="${td}">${esc(p.title)}</td><td style="${td}white-space:nowrap;">${shortDate(p.at)}</td><td style="${td}">${p.lines.map(esc).join('<br>')}</td></tr>`).join('\n'))}
 <p style="margin:0 0 18px;"></p>` : '';
 
   const summaryParts = [
+    items.length ? `${items.length} open item${items.length === 1 ? '' : 's'}` : null,
     programme.length ? `${programme.length} programme change${programme.length === 1 ? '' : 's'}` : null,
     `${tasks.length} task${tasks.length === 1 ? '' : 's'}`,
     `${acts.length} action${acts.length === 1 ? '' : 's'}`,
@@ -175,7 +217,7 @@ ${table([['Item', '28%'], ['Changed', '14%'], ['New dates', '58%']],
   // "Copy table" puts on the clipboard to paste into an email written by hand.
   const tableHtml = `<div style="${font}">
 <p style="margin:0 0 14px;padding:8px 10px;background:#f5f0e8;border-left:3px solid #e57c00;font-weight:bold;">${summaryParts.join(' &nbsp;·&nbsp; ')}</p>
-${progHtml}<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
+${itemsHtml}${progHtml}<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
 ${urgentHtml}
 <p style="margin:18px 0 6px;font-weight:bold;font-size:14px;">Everything, by item</p>
 ${allHtml}
@@ -186,7 +228,7 @@ ${allHtml}
 <p style="margin:0 0 10px;">Hi ${esc(first)},</p>
 <p style="margin:0 0 10px;">Here are all your open tasks and actions.</p>
 <p style="margin:0 0 14px;padding:8px 10px;background:#f5f0e8;border-left:3px solid #e57c00;font-weight:bold;">${summaryParts.join(' &nbsp;·&nbsp; ')}</p>
-${progHtml}<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
+${itemsHtml}${progHtml}<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
 ${urgentHtml}
 <p style="margin:18px 0 6px;font-weight:bold;font-size:14px;">Everything, by item</p>
 ${allHtml}
@@ -196,6 +238,8 @@ ${allHtml}
   const line = r => `  - [${r.kind}]${r.ref ? ` ${r.ref}` : ''} ${r.title} | ${r.status}${r.blocking ? ' | BLOCKING' : ''} | ${r.end ? shortDate(r.end) : 'no date'}${late(r) ? ` OVERDUE (${daysLate(r.end, today)} d)` : ''}${r.kind === 'Task' && r.hours != null ? ` | ${r.hours} h` : ''}${r.nextAction ? ` | Next: ${r.nextAction}` : ''}`;
   const tableLines = [
     summaryParts.join(' · '), '',
+    ...(items.length ? ['YOUR ITEMS', ...items.flatMap(it => [`  ${it.title}${projectsById.get(it.projectId) ? ` (${projectsById.get(it.projectId)})` : ''}`,
+      ...(it.noDates ? ['    No programme dates yet'] : it.stages.map(st => `    ${st.label}: DT start ${st.start ? shortDate(st.start) : '—'} · DT delivery ${st.del ? shortDate(st.del) : '—'}${st.del && st.del < today ? ` LATE (${daysLate(st.del, today)} d)` : ''}`))]), ''] : []),
     ...(programme.length ? ['PROGRAMME CHANGES', ...programme.flatMap(p => [`  ${p.title} (changed ${shortDate(p.at)})`, ...p.lines.map(l => `    ${l}`)]), ''] : []),
     'NEEDS ATTENTION',
     ...(urgent.length ? urgent.map(r => `${line(r)} | ${itemLabel(r.itemIds)}`) : ['  Nothing overdue, blocking or due in the next two weeks.']), '',
@@ -208,7 +252,7 @@ ${allHtml}
 
   return {
     dtId: dt.id, name: dt.title, to: dt.email || null, subject, html, text, tableHtml, tableText,
-    meta: { programmeCount: programme.length, taskCount: tasks.length, actionCount: acts.length, overdueCount: overdue, dueSoonCount: dueSoon, estHours: est },
+    meta: { itemCount: items.length, programmeCount: programme.length, taskCount: tasks.length, actionCount: acts.length, overdueCount: overdue, dueSoonCount: dueSoon, estHours: est },
   };
 }
 
