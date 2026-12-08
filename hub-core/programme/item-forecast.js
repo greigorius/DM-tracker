@@ -109,13 +109,15 @@ export function drawingPositions(ctx, task) {
 /**
  * Suggested tracks from where the counted drawings have got to: the biggest group
  * (furthest on a tie) stays on the main track, every other group gets a track named
- * after its position. Drawings that aren't counted keep their track.
+ * after its position. Drawings that aren't counted, and drawings not issued yet, keep
+ * their track (the main track unless one was set by hand): an unissued drawing only
+ * goes on a track when it's put there deliberately.
  * Returns Map(drawingId → track).
  */
 export function suggestTracks(positions) {
   const groups = new Map();
   for (const d of positions) {
-    if (!d.counted) continue;
+    if (!d.counted || d.pos.step === 0) continue;
     if (!groups.has(d.pos.step)) groups.set(d.pos.step, { step: d.pos.step, label: d.pos.label, ids: [] });
     groups.get(d.pos.step).ids.push(d.id);
   }

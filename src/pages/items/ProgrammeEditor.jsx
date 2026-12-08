@@ -388,7 +388,7 @@ function TrackSetup({ item, ctx, onDone }) {
   return (
     <div className="flex flex-col gap-3 p-4 bg-surface border border-line-strong">
       <span className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[13px] text-text-2">Put drawings that run on their own timeline (a zone, a late addition) on a track. Blank = the main track.</span>
+        <span className="text-[13px] text-text-2">Put drawings that run on their own timeline (a zone, a late addition) on a track. Blank (or "Main") = the main track. Suggest by stage leaves drawings not issued yet on the main track.</span>
         <span className="flex gap-2">
           <button type="button" onClick={suggest} className="min-h-9 px-3 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] cursor-pointer">Suggest by stage</button>
           <button type="button" onClick={saveAll} disabled={!changed.length || save.isPending} className="min-h-9 px-3 border border-accent text-accent bg-transparent font-mono text-[12px] cursor-pointer disabled:opacity-40">{save.isPending ? 'Saving…' : `Save ${changed.length || ''}`}</button>
