@@ -96,6 +96,9 @@ export function programmeChangesFor(dt, { activity = [], itemsById, drawings = [
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
+/** Item still in design: not omitted, not In Production or later (design complete). */
+export const isOpenItem = i => !i.archived && i.status !== 'Omitted' && !DESIGN_CLOSED.test(i.status || '');
+
 /**
  * A DT's open items (item DT, or DT on one of its drawings), still in design: In
  * Production and beyond counts as design complete. Each with the DT start and DT
@@ -110,7 +113,7 @@ export function dtItemsFor(dt, { tasks = [], drawings = [], views = [] }) {
   const byItem = new Map();
   for (const v of views) { if (!byItem.has(v.itemId)) byItem.set(v.itemId, []); byItem.get(v.itemId).push(v); }
   return tasks
-    .filter(i => !i.archived && i.status !== 'Omitted' && !DESIGN_CLOSED.test(i.status || '') && ((i.dtIds || []).includes(dt.id) || viaDrawings.has(bare(i.id))))
+    .filter(i => isOpenItem(i) && ((i.dtIds || []).includes(dt.id) || viaDrawings.has(bare(i.id))))
     .map(i => {
       const vs = byItem.get(i.id) || [];
       const stages = vs.flatMap(v => (v.stages || [])
@@ -129,9 +132,15 @@ export function dtItemsFor(dt, { tasks = [], drawings = [], views = [] }) {
  * upcoming stages). `programme` = programmeChangesFor(...) rows, shown next as "Programme changes".
  * Returns { empty: true } when the DT has nothing open and no programme changes.
  */
-export function buildDtEmail({ dt, todos = [], actions = [], programme = [], items = [], itemsById, projectsById, today, windowDays = EMAIL_WINDOW_DAYS }) {
+export function buildDtEmail({ dt, todos = [], actions = [], programme: allProgramme = [], items = [], itemsById, projectsById, today, windowDays = EMAIL_WINDOW_DAYS }) {
   const windowEnd = addDays(today, windowDays);
-  const { tasks, acts } = emailRows(dt, todos, actions);
+  // Open items only: tasks, actions and programme changes on items that are complete, in
+  // production or later, or omitted are left out (rows with no item stay).
+  const itemOpen = ids => { const it = itemsById.get(ids?.[0]); return !it || isOpenItem(it); };
+  const rowsAll = emailRows(dt, todos, actions);
+  const tasks = rowsAll.tasks.filter(r => itemOpen(r.itemIds));
+  const acts = rowsAll.acts.filter(r => itemOpen(r.itemIds));
+  const programme = allProgramme.filter(p => itemOpen([p.itemId]));
   const rows = [...tasks, ...acts];
   if (!rows.length && !programme.length && !items.length) return { dtId: dt.id, empty: true };
 
@@ -227,7 +236,7 @@ ${allHtml}
 
   const html = `<div style="${font}">
 <p style="margin:0 0 10px;">Hi ${esc(first)},</p>
-<p style="margin:0 0 10px;">Here are all your open tasks and actions.</p>
+<p style="margin:0 0 10px;">Here are your open items, tasks and actions.</p>
 <p style="margin:0 0 14px;padding:8px 10px;background:#f5f0e8;border-left:3px solid #e57c00;font-weight:bold;">${summaryParts.join(' &nbsp;·&nbsp; ')}</p>
 ${itemsHtml}${progHtml}<p style="margin:0 0 6px;font-weight:bold;font-size:14px;">Needs attention</p>
 ${urgentHtml}
@@ -249,7 +258,7 @@ ${allHtml}
     'If you need to verify anything, contact DM – Greig.',
   ];
   const tableText = tableLines.join('\n').trim();
-  const text = [`Hi ${first},`, '', 'Here are all your open tasks and actions.', ...tableLines].join('\n').trim();
+  const text = [`Hi ${first},`, '', 'Here are your open items, tasks and actions.', ...tableLines].join('\n').trim();
 
   return {
     dtId: dt.id, name: dt.title, to: dt.email || null, subject, html, text, tableHtml, tableText,

@@ -186,3 +186,16 @@ test('DT items: open items (item DT or drawing DT) with DT start / delivery of c
   assert.doesNotMatch(e.html, /Submission/);
   assert.equal(e.meta.itemCount, 2);
 });
+
+test('DT email leaves out tasks, actions and programme changes on closed items', () => {
+  const dt = { id: 'dt1', title: 'Sam B', role: 'DT' };
+  const itemsById = new Map([['o', { id: 'o', title: 'Open item', status: 'In Progress' }], ['p', { id: 'p', title: 'Prod item', status: 'In Production' }], ['x', { id: 'x', title: 'Gone', status: 'Omitted' }]]);
+  const todo = (id, item) => ({ id, title: `todo ${id}`, personIds: ['dt1'], status: 'Not Started', itemIds: item ? [item] : [] });
+  const e = buildDtEmail({ dt, todos: [todo('1', 'o'), todo('2', 'p'), todo('3', 'x'), todo('4', null)],
+    programme: [{ itemId: 'p', title: 'Prod item', at: '2026-12-08', lines: ['x'] }], itemsById, projectsById: new Map(), today: '2026-12-08' });
+  assert.equal(e.meta.taskCount, 2);
+  assert.equal(e.meta.programmeCount, 0);
+  assert.doesNotMatch(e.html, /Prod item|Gone/);
+  assert.match(e.html, /todo 1/);
+  assert.match(e.html, /todo 4/);
+});
