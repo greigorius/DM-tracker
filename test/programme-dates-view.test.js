@@ -90,3 +90,15 @@ test('report rows carry exactly the view dates, one per track', () => {
   assert.equal(rows[0].stages.s4.sub.kind, 'act');
   assert.equal(rows[1].title, '001 Desk · Late add');
 });
+
+import { cleanTrackName } from '../hub-core/programme/item-forecast.js';
+
+test('a track with rows but no drawings is flagged for Fix, not forecast; "Main" means the main track', () => {
+  const s = snaps({ programme: STAGES.map(st => row(`m-${st}`, st)).concat(STAGES.map(st => row(`x-${st}`, st, 'Main'))) });
+  const ctx = programmeContext(s);
+  const v = datesItemViews(ctx, [s.tasks[0]], TODAY).find(x => x.track === 'Main');
+  assert.equal(v.group, 'fix');
+  assert.equal(v.fc, null);
+  assert.equal(cleanTrackName(' main '), '');
+  assert.equal(cleanTrackName('Access'), 'Access');
+});

@@ -13,7 +13,7 @@ import { notion, withRetry, sleep } from '../notion.js';
 import { GAP_MS } from '../config.js';
 import { mapPage } from '../mappers.js';
 import { londonToday } from '../derive.js';
-import { programmeContext, applyPlan, movedText, stagesForNewTrack, INPUT_PROPS } from './item-forecast.js';
+import { programmeContext, applyPlan, movedText, stagesForNewTrack, INPUT_PROPS, cleanTrackName } from './item-forecast.js';
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const text = s => [{ type: 'text', text: { content: String(s).slice(0, 1990) } }];
@@ -47,7 +47,7 @@ export async function previewItemProgramme(itemId, { draft = {}, track = '' } = 
   return { moved: plan.moved, writes: plan.writes.length, after: plan.after };
 }
 
-const cleanTrack = t => String(t || '').trim().slice(0, 60);
+const cleanTrack = cleanTrackName;
 
 // Create the Programme Dates rows for a new track (stages as on the main track)
 async function createTrackRows(store, ctx, task, track) {

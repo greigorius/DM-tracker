@@ -180,6 +180,14 @@ export function datesItemViews(ctx, tasks, today) {
       continue;
     }
     for (const t of tracks) {
+      if (t.track && !t.drawings.length) {
+        // Rows but no drawings (e.g. a track named "Main" by mistake): nothing to forecast from
+        const v = datesItemView({ task, track: t.track, fc: null, row: engineRow(task, [], holds), holds, today });
+        out.push({ ...v, group: 'fix', reason: `Track "${t.track}" has no drawings`,
+          todo: `Track "${t.track}" has Programme Dates rows but no drawings on it, so it can't be forecast. If it was set up by mistake, archive its rows in Programme Dates; otherwise move its drawings onto it (Workspace → Items → Tracks).`,
+          flags: [{ text: 'Track has no drawings', tone: 'danger' }] });
+        continue;
+      }
       const fc = itemForecast(ctx, task, { today, track: t.track });
       const row = engineRow(task, trackDrawings(ctx, task.id, t.track), holds);
       out.push(datesItemView({ task, track: t.track, fc, row, reverts: pendingReverts(ctx, task.id, t.track), holds, today }));

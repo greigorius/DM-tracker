@@ -79,6 +79,8 @@ export function withDraft(rows = {}, draft = {}) {
 }
 
 const trackOf = d => (d.track || '').trim();
+/** A track name as typed: trimmed, and "Main" (the placeholder) means the main track (''). */
+export const cleanTrackName = t => { const v = String(t || '').trim().slice(0, 60); return /^main$/i.test(v) ? '' : v; };
 /** The item's drawings on one track. */
 export const trackDrawings = (ctx, itemId, track = '') => (ctx.dwg.get(itemId) || []).filter(d => trackOf(d) === track);
 

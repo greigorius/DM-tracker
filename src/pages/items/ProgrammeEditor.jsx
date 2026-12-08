@@ -9,7 +9,7 @@ import { Pin, PinOff, RotateCcw, X } from 'lucide-react';
 import { Badge, cx, useToast } from '../../components/ui/index.js';
 import { useItemForecast, useApplyItemProgramme } from '../../hooks/programmeDates.js';
 import { useUpdateRecord } from '../../hooks/hub.js';
-import { itemTracks, drawingPositions, suggestTracks, itemForecast, pendingReverts, storedForecast, movedDates } from '../../../hub-core/programme/item-forecast.js';
+import { itemTracks, drawingPositions, suggestTracks, itemForecast, pendingReverts, storedForecast, movedDates, cleanTrackName } from '../../../hub-core/programme/item-forecast.js';
 import { useDraft, useDraftIds, setDraft, clearDraft, draftKey } from './drafts.js';
 import { fmt } from '../../../hub-core/programme/view.js';
 import { wdBetween } from '../../../hub-core/programme/schedule.js';
@@ -380,7 +380,7 @@ function TrackSetup({ item, ctx, onDone }) {
   const saveAll = async () => {
     let bad = 0;
     for (const d of changed) {
-      try { await save.mutateAsync({ id: d.id, set: { track: (edits[d.id] || '').trim() } }); } catch { bad++; }
+      try { await save.mutateAsync({ id: d.id, set: { track: cleanTrackName(edits[d.id]) } }); } catch { bad++; }
     }
     if (bad) toast.show(`${bad} drawing${bad === 1 ? '' : 's'} not saved`, { tone: 'danger' });
     else { toast.show(`Tracks saved on ${changed.length} drawing${changed.length === 1 ? '' : 's'}`); setEdits({}); onDone?.(); }
