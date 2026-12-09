@@ -155,7 +155,7 @@ Workspace → Items now edits the **Programme Dates** model (new engine, `foreca
 - **Draft, then Apply.** Edits recalculate in the browser (`hub-core/programme/item-forecast.js`, shared with the server) with an impact panel (moved dates, new problems). Drafts are kept per item for the browser session (`src/pages/items/drafts.js`), so you can work through a client programme item by item; the list shows a Draft badge. Apply = `POST /api/programme/dates/items/:id` (`dates-write.js`): writes inputs + changed forecast columns, patches the snapshot, and logs one Item Activity entry (tag `#programme`, the moved dates + your reason). A second Apply with nothing changed writes nothing.
 - **DT emails**: the Copy-table email has a **Programme changes** block (last 14 days of `#programme` entries on items the DT is on, item DT or drawing DT).
 - **Panel**: key-metric badges under the title; Blockers (blocking actions, stop-work RFIs, pausing variations, blocked to-dos, Blocker Note, programme conflicts) above the programme; Actions & notes and To-dos grouped by assignee.
-- Not yet on the new engine: the Programme page tabs and its Gantt / release exports still read the old Tasks Adj dates.
+- ~~Not yet on the new engine: the Programme page tabs and its Gantt / release exports still read the old Tasks Adj dates.~~ Done 8 Dec (below).
 - Tests: `test/programme-forecast-inputs.test.js`, `test/programme-item-forecast.test.js`, team email test.
 
 ## Programme tracks + revised programme export (3 Dec 2026, afternoon)
@@ -164,3 +164,18 @@ Workspace → Items now edits the **Programme Dates** model (new engine, `foreca
 - Forecast sync runs per track (`forecast-sync.js`). Activity entries and DT email lines are prefixed with the track.
 - **Revised programme** button (Items toolbar): client-facing Excel of the listed items (current filters), one row per track: S4/S5/A4.5 issue and return, production, client production + WD variance (only from a `Client programme` baseline), notes. Actual plain, forecast italic, pinned bold. Coordination items left out.
 - Tests: `test/programme-revised.test.js`, track cases in `test/programme-item-forecast.test.js`.
+
+## Programme page on the Programme Dates engine (8 Dec 2026)
+Every programme date in the Hub now comes from one place: the Programme Dates engine (`forecast.js` via `item-forecast.js`), the same forecast Workspace → Items shows and edits.
+- `hub-core/programme/dates-view.js`: one Programme page view per item track (main track id = item id, others `itemId::track`), same shape as the old `view.js` itemView. Items with no Programme Dates rows are idle ("set it up on the Items page"). `useProgramme()` now returns these.
+- Review groups: **Fix** = a C grade reverted since the last Apply, or recorded dates ignored as out of order; **Challenge** = a pin that can't be met (conflict) or a DT start already in the past; **Check** = a forecast date passed with no issue, or Red vs the baseline. Provisional DT days are a flag only (most items before S4 have them).
+- Review no longer edits the old Tasks inputs (manual DT start, reissue reason, programme-driven): **Edit programme** opens the item on Workspace → Items.
+- Table / Timeline / Release tabs, Gantt and release schedule exports (`ganttFromView`, `releaseRowFromView`), the Programme PDF / Item rows (`buildTimeline` `forecasts`, main track) and the Projects lens next date all read the same views. Date kinds: actual, pinned / set by hand, forecast (the old "client programme date" kind is gone; baselines show as Baseline ± days).
+- Checked against live data (8 Dec): 351 items, 337 with forecasts, 0 date differences from the Items page.
+- Still on the old engine: ⚙ Programme settings' "Write Adj dates to Notion" (and `PROGRAMME_AUTO`) — to be retired; the periods there still drive both engines.
+- Tests: `test/programme-dates-view.test.js`, `test/release-events.test.js`.
+
+## Team page and DT email items (8 Dec 2026)
+- Team page (Workspace → Team): **Open items** first, sorted by next submission (earliest unissued / reissue submission across tracks, `nextSubmission` in dates-view.js; passed = red "late"); **Closed · design complete** (In Production and beyond, `DESIGN_CLOSED`) collapsed at the bottom. Omitted items aren't listed.
+- DT email: **Your items** table first (`dtItemsFor` in team.js): open items with DT start / DT delivery of current and upcoming stages only. Tasks and actions on closed items are left out. The **Programme changes** block was removed from the email (8 Dec).
+

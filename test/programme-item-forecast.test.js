@@ -50,6 +50,20 @@ test('suggestTracks: biggest group stays main, others named by position, uncount
   assert.equal(m.get('d'), 'Zone 9');
 });
 
+test('suggestTracks: drawings not issued yet stay where they are (main unless set by hand)', () => {
+  const pos = [
+    { id: 'a', counted: true, pos: { step: 4, label: 'S5 status' }, track: '' },
+    { id: 'b', counted: true, pos: { step: 1, label: 'S4 issued' }, track: '' },
+    { id: 'n1', counted: true, pos: { step: 0, label: 'Not issued' }, track: '' },
+    { id: 'n2', counted: true, pos: { step: 0, label: 'Not issued' }, track: '' },
+    { id: 'n3', counted: true, pos: { step: 0, label: 'Not issued' }, track: 'Late add' },
+  ];
+  const m = suggestTracks(pos);
+  assert.equal(m.get('n1'), ''); assert.equal(m.get('n2'), '');
+  assert.equal(m.get('n3'), 'Late add', 'a hand-set track is kept');
+  assert.equal(m.get('a'), ''); assert.equal(m.get('b'), 'S4 issued');
+});
+
 test('tracks: each track forecasts from its own drawings and rows; main excludes tracked drawings', () => {
   const dwg = (id, track, s4) => ({ id, itemIds: ['i1'], type: 'Drawing', track, s4: { submitted: s4, status: s4 ? 'B' : null, statusDate: s4 ? '2026-11-02' : null }, s5: {}, c01: {}, prd: {} });
   const row = (id, stage, track = '') => ({ id, stage, track, current: true, itemIds: ['i1'] });

@@ -1,6 +1,6 @@
 // Release: every drawing submission on one date line, as of today.
 //   Passed   issued (recorded actual) or overdue (date gone, not recorded)
-//   Upcoming forecast, client programme date or reissue — today onwards
+//   Upcoming forecast, pinned date or reissue — today onwards (Programme Dates engine)
 // Grouped by week (w/c Monday) with a Today marker; opens on Today.
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Card, cx } from '../../components/ui/index.js';
@@ -40,7 +40,7 @@ function EventRow({ e, today, showProject, projectTitle, onOpen }) {
   const k = KIND[e.kind] || KIND.fc;
   return (
     <li className="border-b border-line last:border-b-0">
-      <button type="button" onClick={() => onOpen(e.itemId)}
+      <button type="button" onClick={() => onOpen(e.viewId)}
         className={cx('w-full min-h-12 px-4 py-2.5 flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-1.5 bg-transparent border-0 text-left text-text cursor-pointer hover:bg-surface-hi',
           e.date === today && 'bg-accent/5')}>
         <span className={cx('w-[92px] shrink-0 inline-flex items-center gap-1.5 font-mono text-[13px] whitespace-nowrap', k.text, e.kind === 'fc' && 'italic')} title={k.label}>
@@ -61,7 +61,7 @@ function EventRow({ e, today, showProject, projectTitle, onOpen }) {
         </span>
         <span className="shrink-0 flex flex-wrap items-center gap-1.5 sm:justify-end sm:w-[190px]">
           {e.issued && <Badge tone="info">{e.issued.done}/{e.issued.n} issued</Badge>}
-          {e.kind === 'prog' && e.status !== 'issued' && <Badge tone="accent">Programme</Badge>}
+          {e.kind === 'manual' && e.status !== 'issued' && <Badge tone="info">Pinned</Badge>}
           <Badge tone={s.tone}>{e.status === 'due' && e.date === today ? 'Due today' : s.label}</Badge>
         </span>
       </button>

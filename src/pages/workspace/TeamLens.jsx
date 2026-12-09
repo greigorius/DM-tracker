@@ -13,10 +13,15 @@ import { ActionRow, TodoRow } from '../items/ItemPanel.jsx';
 import { EmailPreview } from '../team/EmailPreview.jsx';
 import { WorkspaceShell } from './WorkspaceShell.jsx';
 import { addDays } from '../../../hub-core/derive.js';
+import { useProgramme } from '../../hooks/programme.js';
+import { nextSubmission, itemPosition, DESIGN_CLOSED } from '../../../hub-core/programme/dates-view.js';
+import { fmt } from '../../../hub-core/programme/view.js';
 
 const ROLE_ORDER = { DT: 0, DM: 1, DC: 2, Outsourced: 3 };
 const HIDE_ROLES = new Set(['Client', 'Supplier']);
 const CLOSED = new Set(['Complete', 'PC Approved', 'Close Out', 'Omitted']);
+// Team page items: open = still in design; production and beyond = closed / design complete
+const isOpenItem = i => !DESIGN_CLOSED.test(i.status || '') && i.status !== 'Omitted';
 const has = (ids, id) => (ids || []).includes(id);
 const byTitle = (a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true });
 
@@ -60,7 +65,7 @@ export default function TeamLens() {
       }
     }
     for (const a of d.all.actions) if (!a.archived && !a.done && a.type !== 'Note' && inProject(a.itemIds)) for (const pid of a.personIds || []) { const r = get(pid); r.actions++; if (a.due && a.due < t) r.overdue++; }
-    for (const i of d.all.tasks) if (!i.archived && !CLOSED.has(i.status) && (!project || i.projectId === project)) for (const pid of d.itemDts(i)) get(pid).items++;
+    for (const i of d.all.tasks) if (!i.archived && isOpenItem(i) && (!project || i.projectId === project)) for (const pid of d.itemDts(i)) get(pid).items++;
     return id => m.get(id) || { todos: 0, overdue: 0, est: 0, actions: 0, items: 0, blocked: 0 };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [s.todo, d.all, project, t, twoWeeks]);
@@ -110,21 +115,51 @@ export default function TeamLens() {
             })}
           </nav>
           {sel && <PersonPeek key={sel.id} p={sel} d={d} todos={s.todo} lookups={lookups} people={people} suppliers={suppliers} project={project} onEmail={() => setEmail([sel.id])} />}
-          {email && <EmailPreview dtIds={email} onClose={() => setEmail(null)} />}
+          {email && <EmailPreview dtIds={email} projectId={project} projectName={project ? d.projects.get(project) : ''} onClose={() => setEmail(null)} />}
         </div>
       )}
     </WorkspaceShell>
   );
 }
 
+function ItemCard({ i, p, d, next, today }) {
+  return (
+    <li><Link to={`/workspace/items?item=${i.id}`} className="flex flex-col gap-1 px-3 py-2 bg-surface border border-line hover:border-line-strong no-underline text-text">
+      <span className="flex items-baseline justify-between gap-2 min-w-0">
+        <span className="flex-1 min-w-0 text-[14px] font-medium truncate" title={i.title}>{i.title}</span>
+        {next && !next.none && (
+          <span className={cx('shrink-0 font-mono text-[12px] whitespace-nowrap', next.late ? 'text-danger' : next.pinned ? 'text-info' : 'text-text-2')} title={`Next submission${next.track ? ` (track ${next.track})` : ''}${next.late ? ' — date passed, not issued' : next.pinned ? ' — pinned' : ' — forecast'}`}>
+            {next.label} {fmt(next.date, next.date.slice(0, 4) !== today.slice(0, 4))}{next.late ? ' · late' : ''}
+          </span>
+        )}
+      </span>
+      {next?.none && <span className="font-mono text-[12px] text-text-2" title="No date still to come: where the item has got to">{next.status || 'No programme dates yet'}</span>}
+      <span className="flex flex-wrap items-center gap-1.5"><StatusPill status={i.status} tone="muted" />{i.bic && <Badge tone="muted">{i.bic}</Badge>}{has(i.dtIds, p.id) ? <Badge tone="ok">Lead</Badge> : <span title={`Item DT: ${i.dtIds.map(d.personName).filter(Boolean).join(', ') || 'none'}`}><Badge tone="info">Drawings</Badge></span>}{next?.issued && !next.none && <Badge tone="info">{next.issued.done}/{next.issued.n} issued</Badge>}<span className="font-mono text-[11px] text-muted truncate">{d.projects.get(i.projectId)}</span></span>
+    </Link></li>
+  );
+}
+
 function PersonPeek({ p, d, todos, lookups, people, suppliers, project, onEmail }) {
   const t = d.today;
   const [showDone, setShowDone] = useState(false);
+  const [showClosed, setShowClosed] = useState(false);
+  // Next submission per item, from the Programme Dates forecast (as on Workspace → Items)
+  const { items: progItems, today: progToday, isPending: progPending } = useProgramme('');
+  const nextOf = useMemo(() => {
+    const by = new Map();
+    for (const v of progItems) { if (!by.has(v.itemId)) by.set(v.itemId, []); by.get(v.itemId).push(v); }
+    return id => { const vs = by.get(id) || []; return nextSubmission(vs, progToday) || { none: true, status: itemPosition(vs) }; };
+  }, [progItems, progToday]);
   const inProject = ids => !project || d.items_.get(ids?.[0])?.projectId === project;
   const projectOf = ids => d.projects.get(d.items_.get(ids?.[0])?.projectId) || 'No project';
 
   // Items they started (item DT) plus items where they're drawing a sheet
-  const items = d.all.tasks.filter(i => !i.archived && !CLOSED.has(i.status) && d.itemDts(i).includes(p.id) && (!project || i.projectId === project)).sort(byTitle);
+  const mine = d.all.tasks.filter(i => !i.archived && i.status !== 'Omitted' && d.itemDts(i).includes(p.id) && (!project || i.projectId === project));
+  // Open items by next submission (soonest first, undated last); closed = production and beyond
+  const openItems = mine.filter(isOpenItem).map(i => ({ i, next: nextOf(i.id) }))
+    .sort((a, b) => (a.next?.date || '9999').localeCompare(b.next?.date || '9999') || byTitle(a.i, b.i));
+  const closedItems = mine.filter(i => !isOpenItem(i)).sort(byTitle);
+  const items = openItems;
   const myTodos = todos.filter(x => !x.archived && has(x.personIds, p.id) && inProject(x.itemIds) && (showDone || !x.done))
     .sort((a, b) => (a.done - b.done) || String(a.end || '9').localeCompare(String(b.end || '9')));
   const myActions = d.all.actions.filter(a => !a.archived && !a.done && a.type !== 'Note' && has(a.personIds, p.id) && inProject(a.itemIds))
@@ -150,22 +185,17 @@ function PersonPeek({ p, d, todos, lookups, people, suppliers, project, onEmail 
       </div>
 
       <div className="grid gap-px bg-line border border-line" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
-        {[['Items', items.length], ['Open to-dos', myTodos.filter(x => !x.done).length], ['Est hours open', Math.round(est)], ['Actions', myActions.length], ['Overdue', myTodos.filter(x => !x.done && x.end && x.end < t).length + myActions.filter(a => a.due && a.due < t).length]].map(([k, v]) => (
+        {[['Open items', items.length], ['Open to-dos', myTodos.filter(x => !x.done).length], ['Est hours open', Math.round(est)], ['Actions', myActions.length], ['Overdue', myTodos.filter(x => !x.done && x.end && x.end < t).length + myActions.filter(a => a.due && a.due < t).length]].map(([k, v]) => (
           <div key={k} className="flex flex-col gap-1 p-4 bg-surface"><span className="section-label text-[11px]">{k}</span><span className={cx('font-mono text-[20px]', k === 'Overdue' && v ? 'text-danger' : 'text-text')}>{v}</span></div>
         ))}
       </div>
 
-      <Sec title="Items" count={items.length}>
-        {items.length ? (
-          <ul className="m-0 p-0 list-none grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
-            {items.map(i => (
-              <li key={i.id}><Link to={`/workspace/items?item=${i.id}`} className="flex flex-col gap-1 px-3 py-2 bg-surface border border-line hover:border-line-strong no-underline text-text">
-                <span className="text-[14px] font-medium truncate">{i.title}</span>
-                <span className="flex flex-wrap items-center gap-1.5"><StatusPill status={i.status} tone="muted" />{i.bic && <Badge tone="muted">{i.bic}</Badge>}{has(i.dtIds, p.id) ? <Badge tone="ok">Lead</Badge> : <span title={`Item DT: ${i.dtIds.map(d.personName).filter(Boolean).join(', ') || 'none'}`}><Badge tone="info">Drawings</Badge></span>}<span className="font-mono text-[11px] text-muted truncate">{d.projects.get(i.projectId)}</span></span>
-              </Link></li>
-            ))}
+      <Sec title="Open items" count={openItems.length} right={<span className="font-mono text-[11px] text-muted normal-case tracking-normal">by next submission</span>}>
+        {openItems.length ? (
+          <ul className="m-0 p-0 list-none grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+            {openItems.map(({ i, next }) => <ItemCard key={i.id} i={i} p={p} d={d} next={progPending ? undefined : next} today={t} />)}
           </ul>
-        ) : <span className="text-[13px] text-muted">Not assigned to any open item.</span>}
+        ) : <span className="text-[13px] text-muted">No open items.</span>}
       </Sec>
 
       <Sec title="To-dos" count={myTodos.filter(x => !x.done).length}
@@ -208,6 +238,16 @@ function PersonPeek({ p, d, todos, lookups, people, suppliers, project, onEmail 
             ))}
           </ul>
         ) : <span className="text-[13px] text-muted">No drawings in Drawing Flow.</span>}
+      </Sec>
+
+      <Sec title="Closed · design complete" count={closedItems.length}
+        right={closedItems.length > 0 && <button type="button" onClick={() => setShowClosed(v => !v)} aria-expanded={showClosed} className="bg-transparent border-0 p-0 font-mono text-[11px] text-muted cursor-pointer hover:text-text-2 normal-case tracking-normal">{showClosed ? 'Hide' : 'Show'}</button>}>
+        {!closedItems.length ? <span className="text-[13px] text-muted">None yet. Items move here from In Production on.</span>
+          : showClosed && (
+            <ul className="m-0 p-0 list-none grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
+              {closedItems.map(i => <ItemCard key={i.id} i={i} p={p} d={d} today={t} />)}
+            </ul>
+          )}
       </Sec>
     </section>
   );

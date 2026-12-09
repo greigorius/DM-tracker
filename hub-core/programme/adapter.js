@@ -96,7 +96,7 @@ export function holdsByItem(variations = [], rfis = []) {
 export function drawingsByItem(drawings = []) {
   const map = new Map();
   for (const dw of drawings) {
-    if (dw.archived) continue;
+    if (dw.archived || dw.withdrawn) continue;   // withdrawn (obsolete) drawings don't count
     for (const id of dw.itemIds || []) {
       if (!map.has(id)) map.set(id, []);
       map.get(id).push(dw);

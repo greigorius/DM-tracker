@@ -20,7 +20,7 @@ import { useActiveMeeting } from '../meetings/useMeeting.js';
 import { ProgrammeEditor } from './ProgrammeEditor.jsx';
 import { MetricBadges, Blockers } from './ItemSummary.jsx';
 import { itemSummary, groupByAssignee } from './summary.js';
-import { trackForecasts, nextDate } from '../../hooks/programmeDates.js';
+import { trackForecasts, nextWithRev } from '../../hooks/programmeDates.js';
 import { useDraftIds, draftKey } from './drafts.js';
 
 import { TODO_STATUSES, fmtAction } from '../../../hub-core/team.js';
@@ -228,7 +228,7 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
   const multi = lanes.length > 1;
   const forecast = useMemo(() => (lanes.length ? lanes.flatMap(l => l.forecast.map(s => (multi && l.track ? { ...s, stage: `${l.track} · ${s.stage}`, lane: l.track, base: s.stage } : { ...s, base: s.stage }))) : null), [lanes, multi]);
   const summary = useMemo(() => itemSummary({ item, d, todos, forecast, today }), [item, d, todos, forecast, today]);
-  const next = forecast ? nextDate(lanes.flatMap(l => l.forecast), today) : prog?.next || null;
+  const next = forecast ? nextWithRev(lanes, today) : prog?.next || null;
   const dtName = d.personName(item.dtIds?.[0]);
 
   // Lists sub-divided by assignee: the person responsible, else who it sits with
@@ -281,7 +281,7 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
       {!isCoord && (
         <Section title="Programme">
           <ProgrammeEditor item={item} ctx={dates?.ctx} today={today}
-            fallback={prog ? <StageGrid item={prog} today={today} /> : <span className="text-[13px] text-muted">Not on the programme (project not live, or item closed).</span>} />
+            fallback={<span className="text-[13px] text-muted">{prog ? 'No Programme Dates rows for this item yet.' : 'Not on the programme (project not live, or item closed).'}</span>} />
         </Section>
       )}
 

@@ -100,10 +100,13 @@ export function itemStage(item, drawings = [], flowIds) {
 
 // item id → stage, for a list of items. `submissions` (Drawing Flow) decides
 // which drawings' Drawing Status is kept by the automation.
+/** A drawing that counts: not archived and not withdrawn (obsolete). */
+export const isLiveDrawing = d => !!d && !d.archived && !d.withdrawn;
+
 export function stagesFor(items, drawings, submissions = []) {
   const flowIds = new Set(submissions.flatMap(x => x.drawingIds || []));
   const byItem = new Map();
-  for (const d of drawings || []) for (const id of d.itemIds || []) {
+  for (const d of (drawings || []).filter(x => !x.withdrawn)) for (const id of d.itemIds || []) {
     if (!byItem.has(id)) byItem.set(id, []);
     byItem.get(id).push(d);
   }

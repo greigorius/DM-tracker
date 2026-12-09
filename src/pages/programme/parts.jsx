@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { Badge, cx } from '../../components/ui/index.js';
 import { fmt, splitSummary } from '../../../hub-core/programme/view.js';
-import { REISSUE_REASONS } from '../../../hub-core/programme/schedule.js';
 
 import { KIND, TONE_TEXT, TONE_BORDER } from './kinds.js';
 
@@ -93,7 +92,7 @@ export function DateText({ d, withYear, className }) {
 export function Legend() {
   return (
     <span className="flex flex-wrap items-center gap-x-4 gap-y-1.5 font-mono text-[11px] text-muted">
-      {['act', 'prog', 'manual', 'fc'].map(k => (
+      {['act', 'manual', 'fc'].map(k => (
         <span key={k} className="inline-flex items-center gap-1.5"><span className={cx('w-2 h-2', KIND[k].dot)} aria-hidden="true" />{KIND[k].label}</span>
       ))}
     </span>
@@ -123,31 +122,34 @@ export function StageCard({ s, today }) {
       </span>
       <DateText d={s.sub} withYear className="text-[20px]" />
       <span className="text-[12px] text-muted -mt-1">
-        Submission{s.sub.kind === 'prog' ? ' · client programme' : s.sub.kind === 'act' ? ' · issued' : ''}{s.passed ? ' · passed' : ''}
+        Submission{s.sub.kind === 'manual' ? ' · pinned' : s.sub.kind === 'act' ? ' · issued' : ''}{s.passed ? ' · passed' : ''}
         {s.issued ? ` · ${s.issued.done} of ${s.issued.n} drawings issued` : ''}
       </span>
       {lines.map(([k, d]) => (
         <span key={k} className="flex justify-between gap-3 text-[13px] text-text-2">{k}<DateText d={d} /></span>
       ))}
+      {s.baseline && <span className={cx('flex justify-between gap-3 text-[13px]', s.rag === 'Red' ? 'text-danger' : 'text-text-2')}>Baseline<span className="font-mono">{fmt(s.baseline, true)}{s.variance ? ` · ${s.variance > 0 ? '+' : ''}${s.variance}d` : ''}</span></span>}
+      {s.unverified && s.state === 'open' && <span className="text-[12px] text-accent">DT days provisional ({s.dtDays}) — enter the real figure on Workspace → Items</span>}
       {s.squeezed && <span className="text-[12px] text-accent">DT + QA squeezed to {s.squeezed.used} of {s.squeezed.std} days</span>}
       {s.conflict > 0 && <span className="text-[12px] text-danger">{s.conflict} day{s.conflict === 1 ? '' : 's'} short at the minimum periods{s.achievable ? ` · earliest ${fmt(s.achievable)}` : ''}</span>}
       {s.closedSub && <span className="text-[12px] text-muted">Previous issue {fmt(s.closedSub, true)}</span>}
       {s.past?.key === 'del' && <span className="text-[12px] text-accent">DT delivery {fmt(s.past.date)} overdue ({s.past.days}d)</span>}
-      {s.past?.key === 'start' && <span className="text-[12px] text-danger">DT start {fmt(s.past.date)} has already passed — no time left to draw before the programme date</span>}
+      {s.past?.key === 'start' && <span className="text-[12px] text-danger">DT start {fmt(s.past.date)} is already in the past</span>}
+      {(s.notes || []).map(n => <span key={n} className="text-[12px] text-muted">{n}</span>)}
       {s.passed && s.sub.date < today && <span className="sr-only">Submission date has passed</span>}
     </div>
   );
 }
 
 export function ProductionCard({ prod }) {
-  const late = prod.float != null && prod.float < 0;
+  const late = (prod.float != null && prod.float < 0) || prod.rag === 'Red';
   return (
     <div className={cx('flex flex-col gap-2 p-4 border-t-[3px] bg-surface', late ? 'border-t-danger' : 'border-t-line-strong')}>
-      <span className="flex items-baseline justify-between gap-2"><span className="font-semibold">Production</span><span className="text-[12px] text-muted">Forecast</span></span>
+      <span className="flex items-baseline justify-between gap-2"><span className="font-semibold">Production</span><span className="text-[12px] text-muted">{prod.kind === 'act' ? 'Actual' : prod.pinned ? 'Pinned' : 'Forecast'}</span></span>
       <span className="font-mono text-[20px] text-text">{prod.date ? fmt(prod.date, true) : '—'}</span>
       <span className="text-[12px] text-muted -mt-1">Sign-off + production pack</span>
       {prod.target && (
-        <span className="flex justify-between gap-3 text-[13px] text-text-2">Target<span className="font-mono">{fmt(prod.target, true)}</span></span>
+        <span className="flex justify-between gap-3 text-[13px] text-text-2">Baseline<span className="font-mono">{fmt(prod.target, true)}{prod.variance ? ` · ${prod.variance > 0 ? '+' : ''}${prod.variance}d` : ''}</span></span>
       )}
       {prod.float != null && (
         <span className="flex justify-between gap-3 text-[13px] text-text-2">Float<span className={cx('font-mono', late ? 'text-danger' : 'text-ok')}>{prod.float > 0 ? '+' : ''}{prod.float}d</span></span>
@@ -189,49 +191,3 @@ export function DrawingGrid({ item }) {
   );
 }
 
-// Item inputs the Programme page can set. Everything else is set in Notion.
-export function ItemInputs({ item, onSave, saving }) {
-  const startStages = item.stages.filter(s => !s.na && (s.canStart || s.startManual));
-  const [drafts, setDrafts] = useState({});
-  const setDraft = (k, v) => setDrafts(d => ({ ...d, [k]: v }));
-  const ctl = 'min-h-11 px-3 bg-ground border border-line-strong text-text text-[14px] outline-none focus:border-accent';
-  return (
-    <div className="flex flex-col gap-3 p-4 bg-surface border border-line">
-      <span className="section-label text-[11px]">Item inputs</span>
-      {startStages.map(s => {
-        const val = drafts[s.key] ?? (s.startManual ? s.start.date : '');
-        return (
-          <div key={s.key} className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-[12px] text-text-2">{s.label} DT Start {s.startManual ? '(set by hand)' : `(automatic: ${fmt(s.start.date)})`}</span>
-              <input type="date" value={val || ''} onChange={e => setDraft(s.key, e.target.value)} className={ctl} />
-            </label>
-            <button type="button" disabled={saving || !val || val === (s.startManual ? s.start.date : '')} onClick={() => onSave({ manualDtStart: { [s.key]: val } })}
-              className={cx(ctl, 'cursor-pointer font-mono text-[12px] uppercase tracking-[0.08em] text-accent border-accent/60 disabled:opacity-40 disabled:cursor-not-allowed')}>Set</button>
-            {s.startManual && (
-              <button type="button" disabled={saving} onClick={() => { setDraft(s.key, ''); onSave({ manualDtStart: { [s.key]: null } }); }}
-                className={cx(ctl, 'cursor-pointer font-mono text-[12px] uppercase tracking-[0.08em] text-text-2')}>Automatic</button>
-            )}
-          </div>
-        );
-      })}
-      <div className="flex flex-wrap items-end gap-4">
-        <label className="flex flex-col gap-1">
-          <span className="text-[12px] text-text-2">Reissue reason</span>
-          <select value={item.reissueReason || ''} disabled={saving} onChange={e => onSave({ reissueReason: e.target.value || null })} className={cx(ctl, 'cursor-pointer')}>
-            <option value="">None</option>
-            {REISSUE_REASONS.map(r => <option key={r} value={r}>{r}</option>)}
-          </select>
-        </label>
-        <label className="min-h-11 inline-flex items-center gap-2.5 text-[14px] cursor-pointer">
-          <input type="checkbox" checked={item.prog} disabled={saving} onChange={e => onSave({ programmeDriven: e.target.checked })} className="w-[18px] h-[18px] accent-[var(--color-accent)]" />
-          Programme-driven (Adj submission dates are client programme dates)
-        </label>
-      </div>
-      <span className="text-[12px] text-muted">
-        Plan and Actual dates are never written. Submission actuals come from the Master Drawing Schedule; other inputs are set in
-        {' '}<a href={item.url} target="_blank" rel="noreferrer" className="text-accent inline-flex items-center gap-1">Notion <ExternalLink size={11} aria-hidden="true" /></a>.
-      </span>
-    </div>
-  );
-}

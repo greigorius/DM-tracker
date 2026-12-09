@@ -34,10 +34,10 @@ function Unassigned({ rows, dts, onAssigned }) {
   );
 }
 
-export function EmailPreview({ dtIds, onClose }) {
+export function EmailPreview({ dtIds, projectId = '', projectName = '', onClose }) {
   const { data, isPending, error, refetch } = useQuery({
-    queryKey: ['team-email-preview', dtIds?.join(',') || 'all'],
-    queryFn: () => api('/api/team/email/preview', { method: 'POST', body: { dtIds: dtIds || undefined } }),
+    queryKey: ['team-email-preview', dtIds?.join(',') || 'all', projectId || 'all'],
+    queryFn: () => api('/api/team/email/preview', { method: 'POST', body: { dtIds: dtIds || undefined, projectId: projectId || undefined } }),
     staleTime: 0, gcTime: 0,
   });
   const [ticked, setTicked] = useState(null);
@@ -77,7 +77,7 @@ export function EmailPreview({ dtIds, onClose }) {
     for (const e of toSend) {
       setResults(r => ({ ...r, [e.dtId]: { pending: true } }));
       try {
-        const { results: [res] } = await api('/api/team/email/send', { method: 'POST', body: { dtIds: [e.dtId] } });
+        const { results: [res] } = await api('/api/team/email/send', { method: 'POST', body: { dtIds: [e.dtId], projectId: projectId || undefined } });
         setResults(r => ({ ...r, [e.dtId]: res }));
       } catch (err) {
         setResults(r => ({ ...r, [e.dtId]: { ok: false, error: err.message } }));
@@ -93,7 +93,7 @@ export function EmailPreview({ dtIds, onClose }) {
     <div className="fixed inset-0 z-50 bg-ground/80 flex items-stretch sm:items-center justify-center sm:p-6" onPointerDown={e => { if (e.target === e.currentTarget && !sending) onClose(); }}>
       <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="DT emails" className="bg-surface border border-line-strong w-full max-w-[1200px] h-full sm:h-[88vh] flex flex-col outline-none">
         <div className="flex items-center gap-3 px-4 min-h-14 border-b border-line">
-          <h2 className="m-0 text-[16px] font-semibold">DT summary emails</h2>
+          <h2 className="m-0 text-[16px] font-semibold">DT summary emails{projectName ? <span className="font-normal text-muted"> · {projectName} only</span> : null}</h2>
           <span className="font-mono text-[12px] text-muted">All open tasks &amp; actions per DT</span>
           <button type="button" onClick={onClose} disabled={sending} aria-label="Close" className="ml-auto min-h-11 min-w-11 inline-flex items-center justify-center bg-transparent border-0 text-muted hover:text-text cursor-pointer"><X size={18} /></button>
         </div>

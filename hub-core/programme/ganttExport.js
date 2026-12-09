@@ -77,6 +77,27 @@ export function ganttBars(row, c) {
 }
 
 /**
+ * Gantt bars from a Programme page view (dates-view.js, Programme Dates engine).
+ * Same shape as ganttBars; pass it as `gantt` on an exportGanttWorkbook item.
+ */
+export function ganttFromView(v) {
+  const bars = [], cols = {};
+  const pt = (date, actual) => (date ? { date: asDate(date), actual } : null);
+  for (const s of v.stages || []) {
+    if (s.na) continue;
+    const noAppr = s.key === 'c01' && v.nca;                     // PRD: submission only
+    const reissue = s.state === 'pending';
+    if (reissue && s.closedSub) bars.push({ key: s.key, label: s.label, cycle: 'closed', sub: pt(s.closedSub, true), appr: noAppr ? null : pt(s.closedAppr, true) });
+    const sub = pt(s.sub?.date, s.sub?.kind === 'act');
+    const appr = noAppr ? null : pt(s.appr?.date, s.appr?.kind === 'act');
+    cols[s.key] = { sub, appr };
+    if (!sub) continue;
+    bars.push({ key: s.key, label: reissue ? `${s.label} reissue` : s.label, cycle: reissue ? 'reissue' : 'current', sub, appr: appr && appr.date >= sub.date ? appr : null });
+  }
+  return { bars, cols, prod: v.prod?.date ? asDate(v.prod.date) : null, nca: !!v.nca };
+}
+
+/**
  * @param {object}   o
  * @param {string}   o.projectName
  * @param {Array<{name:string,status:string,row:object,c:object}>} o.items  Tasks row + calcRow output per item
@@ -96,7 +117,7 @@ export async function exportGanttWorkbook({ projectName, items, data, fileName }
   let lo = null, hi = null;
   const bump = d => { if (!d) return; if (!lo || d < lo) lo = d; if (!hi || d > hi) hi = d; };
   const rows = items.map(it => {
-    const g = ganttBars(it.row || {}, it.c || {});
+    const g = it.gantt || ganttBars(it.row || {}, it.c || {});
     for (const b of g.bars) { bump(b.sub?.date); bump(b.appr?.date); }
     bump(g.prod);
     return { ...it, c: it.c || {}, ...g };
@@ -129,10 +150,10 @@ export async function exportGanttWorkbook({ projectName, items, data, fileName }
 
   // Row 1 — title (left) and legend (over the timeline)
   ws.mergeCells(1, 1, 1, 4);
-  ws.getCell(1, 1).value = `${projectName} — Adjusted programme`;
+  ws.getCell(1, 1).value = `${projectName} — Programme`;
   ws.getCell(1, 1).font = { bold: true, size: 13 };
   ws.mergeCells(1, 5, 1, 9);
-  ws.getCell(1, 5).value = `Exported ${today.getDate()} ${MONTHS[today.getMonth()]} ${today.getFullYear()}  ·  bars = client review (submission → approval)  ·  solid = recorded actual  ·  hatched = forecast (Adj)`;
+  ws.getCell(1, 5).value = `Exported ${today.getDate()} ${MONTHS[today.getMonth()]} ${today.getFullYear()}  ·  bars = client review (submission → approval)  ·  solid = recorded actual  ·  hatched = forecast`;
   ws.getCell(1, 5).font = { size: 9, italic: true, color: { argb: FORECAST_FONT } };
   ws.getRow(1).height = 20;
   let lc = G0;
@@ -201,8 +222,9 @@ export async function exportGanttWorkbook({ projectName, items, data, fileName }
       cell.font = p && !p.actual ? { italic: true, color: { argb: FORECAST_FONT } } : { bold: !!p };
     });
     const fl = ws.getCell(rn, 10);
-    fl.value = r.c.floatDays ?? null;
-    if (r.c.floatDays != null && r.c.floatDays < 0) fl.font = { color: { argb: PROD_FONT }, bold: true };
+    const float = r.floatDays !== undefined ? r.floatDays : r.c.floatDays;
+    fl.value = float ?? null;
+    if (float != null && float < 0) fl.font = { color: { argb: PROD_FONT }, bold: true };
     for (let c = 1; c <= fixed.length; c++) {
       ws.getCell(rn, c).font = { ...(ws.getCell(rn, c).font || {}), size: 9 };
       ws.getCell(rn, c).border = { bottom: { style: 'thin', color: { argb: GRID } } };
@@ -312,7 +334,7 @@ export async function exportReleaseWorkbook({ projectName, rows, stages, fileNam
   ws.getCell(1, 1).value = `${projectName} — Drawing Release Schedule`;
   ws.getCell(1, 1).font = { bold: true, size: 13 };
   ws.mergeCells(2, 1, 2, lastCol);
-  ws.getCell(2, 1).value = `Adjusted submission dates · exported ${new Date().toLocaleDateString('en-GB')}`;
+  ws.getCell(2, 1).value = `Forecast submission dates · exported ${new Date().toLocaleDateString('en-GB')}`;
   ws.getCell(2, 1).font = { size: 9, color: { argb: TARGET_FONT } };
 
   const head = ws.getRow(3);

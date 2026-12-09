@@ -4,29 +4,35 @@
 import { getHubStore } from './store.js';
 import { readSnapshot } from './sync.js';
 import { londonToday } from './derive.js';
-import { buildDtEmail, isDt, isOpenDtAction, programmeChangesFor } from './team.js';
+import { buildDtEmail, isDt, isOpenDtAction, dtItemsFor } from './team.js';
+import { programmeContext } from './programme/item-forecast.js';
+import { datesItemViews } from './programme/dates-view.js';
 
 const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const webhookUrl = () => process.env.TEAM_EMAIL_WEBHOOK_URL || '';
 
 async function loadRows() {
   const store = await getHubStore();
-  const [todo, team, tasks, projects, actions, activity, drawings] = await Promise.all(['todo', 'team', 'tasks', 'projects', 'actions', 'activity', 'drawings'].map(db => readSnapshot(store, db)));
-  return { todo: todo.rows, team: team.rows, tasks: tasks.rows, projects: projects.rows, actions: actions.rows, activity: activity.rows, drawings: drawings.rows };
+  const dbs = ['todo', 'team', 'tasks', 'projects', 'actions', 'activity', 'drawings', 'programme', 'variations', 'rfis'];
+  const snaps = await Promise.all(dbs.map(db => readSnapshot(store, db)));
+  return Object.fromEntries(dbs.map((db, i) => [db, snaps[i]?.rows || []]));
 }
 
-async function render(dtIds) {
+async function render(dtIds, projectId = null) {
   const s = await loadRows();
   const today = londonToday();
   const itemsById = new Map(s.tasks.map(i => [i.id, i]));
   const projectsById = new Map(s.projects.map(p => [p.id, p.title]));
   const wanted = dtIds?.length ? new Set(dtIds) : null;
   const dts = s.team.filter(t => isDt(t) && (!wanted || wanted.has(t.id))).sort((a, b) => (a.title || '').localeCompare(b.title || ''));
+  // Programme Dates forecast (same as Workspace → Items) for the DT items tables
+  const ctx = programmeContext(s);
   const emails = [];
   const skipped = [];
   for (const dt of dts) {
-    const programme = programmeChangesFor(dt, { activity: s.activity, itemsById, drawings: s.drawings, today });
-    const e = buildDtEmail({ dt, todos: s.todo, actions: s.actions, programme, itemsById, projectsById, today });
+    const mineTasks = dtItemsFor(dt, { tasks: s.tasks, drawings: s.drawings }).map(x => itemsById.get(x.itemId));
+    const items = dtItemsFor(dt, { tasks: mineTasks, drawings: s.drawings, views: datesItemViews(ctx, mineTasks, today) });
+    const e = buildDtEmail({ dt, todos: s.todo, actions: s.actions, items, projectId, itemsById, projectsById, today });
     if (e.empty) skipped.push({ dtId: dt.id, name: dt.title });
     else emails.push(e);
   }
@@ -38,7 +44,7 @@ async function render(dtIds) {
 
 // POST /api/team/email/preview  { dtIds?: string[] }
 export async function previewTeamEmails(body = {}) {
-  const { today, emails, skipped, unassigned, dts } = await render(body.dtIds);
+  const { today, emails, skipped, unassigned, dts } = await render(body.dtIds, body.projectId || null);
   return {
     today,
     configured: !!webhookUrl(),
@@ -56,7 +62,7 @@ export async function sendTeamEmails(body = {}) {
   const url = webhookUrl();
   if (!url) throw bad('Webhook not configured: set TEAM_EMAIL_WEBHOOK_URL in .env', 503);
   if (!body.dtIds?.length) throw bad('Choose at least one DT');
-  const { emails } = await render(body.dtIds);
+  const { emails } = await render(body.dtIds, body.projectId || null);
   const results = [];
   for (const e of emails) {
     if (!e.to) { results.push({ dtId: e.dtId, name: e.name, ok: false, error: 'No email on their Team row' }); continue; }

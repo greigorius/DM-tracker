@@ -1,31 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { releaseEvents, weekOf } from '../hub-core/programme/release.js';
+import { releaseEvents, releaseRowFromView, weekOf } from '../hub-core/programme/release.js';
 
-const item = (over = {}) => ({
-  id: 'i1', name: '001 Reception desk', projectId: 'p1', dwgFirst: 'AX-001', dwgCount: 3,
-  stages: [{ key: 's4', label: 'S4', sub: { kind: 'fc' } }, { key: 's5', label: 'S5', sub: { kind: 'prog' } }, { key: 'c01', label: 'A4.5', sub: { kind: 'fc' } }],
-  entry: {
-    row: { name: '001 Reception desk', sub1ActDate: '2026-11-10', mdsProgress: { sub2ActDate: { done: 1, n: 3 } } },
-    c: { sub1A: new Date(2026, 10, 10, 12), sub2A: new Date(2026, 10, 30, 12), subCA: new Date(2027, 0, 15, 12), stages: {} },
-  },
-  ...over,
-});
+const view = {
+  id: 'i1', itemId: 'i1', name: '001 Reception desk', projectId: 'p1', dwgFirst: 'AX-001', dwgCount: 3, nca: false,
+  stages: [
+    { key: 's4', label: 'S4', state: 'pending', closedSub: '2026-10-01', sub: { date: '2026-11-10', kind: 'fc' } },
+    { key: 's5', label: 'S5', state: 'open', sub: { date: '2026-11-30', kind: 'manual' }, issued: { done: 1, n: 3 } },
+    { key: 'c01', label: 'A4.5', state: 'open', sub: { date: '2027-01-15', kind: 'fc' } },
+  ],
+};
 
-test('splits submissions into issued, overdue and due around today', () => {
-  const ev = releaseEvents([item()], '2026-12-02');
-  assert.deepEqual(ev.map(e => [e.stage, e.status, e.date, e.kind]), [
-    ['s4', 'issued', '2026-11-10', 'act'],
-    ['s5', 'overdue', '2026-11-30', 'prog'],
-    ['c01', 'due', '2027-01-15', 'fc'],
+test('splits submissions into issued, overdue and due around today; keeps a reissued stage\'s first issue', () => {
+  const ev = releaseEvents([view], '2026-12-02');
+  assert.deepEqual(ev.map(e => [e.stage, e.status, e.date, e.kind, e.reissue]), [
+    ['s4', 'issued', '2026-10-01', 'act', false],
+    ['s4', 'overdue', '2026-11-10', 'fc', true],
+    ['s5', 'overdue', '2026-11-30', 'manual', false],
+    ['c01', 'due', '2027-01-15', 'fc', false],
   ]);
-  assert.deepEqual(ev[1].issued, { done: 1, n: 3 });
+  assert.deepEqual(ev[2].issued, { done: 1, n: 3 });
 });
 
-test('no client approval items skip S4 and S5', () => {
-  const i = item();
-  i.entry.row.noClientApproval = true;
-  assert.deepEqual(releaseEvents([i], '2026-12-02').map(e => e.stage), ['c01']);
+test('skipped stages give no events; workbook row states', () => {
+  const v = { ...view, nca: true, stages: [{ key: 's4', na: true }, { key: 's5', na: true }, { key: 'c01', label: 'PRD', state: 'closed', sub: { date: '2026-11-01', kind: 'act' } }] };
+  assert.deepEqual(releaseEvents([v], '2026-12-02').map(e => e.stage), ['c01']);
+  const r = releaseRowFromView(v);
+  assert.equal(r.stages.s4.state, 'na');
+  assert.equal(r.stages.c01.state, 'done');
+  assert.equal(releaseRowFromView(view).stages.s4.state, 'reissue');
+  assert.deepEqual(releaseRowFromView(view).stages.s5, { state: 'progress', date: '2026-11-30', done: 1, n: 3 });
 });
 
 test('weekOf returns the Monday', () => {

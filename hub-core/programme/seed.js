@@ -128,7 +128,7 @@ export function buildSeed(snaps, { today }) {
   const staleMds = [];
   const liveItems = new Set(rows.map(r => r.itemId));
   for (const d of snaps.drawings || []) {
-    if (d.archived || !(d.itemIds || []).some(id => liveItems.has(id))) continue;
+    if (d.archived || d.withdrawn || !(d.itemIds || []).some(id => liveItems.has(id))) continue;
     const out = [];
     const s4 = d.s4 || {}, s5 = d.s5 || {}, cc = d.c01 || {};
     if (s5.submitted && s4.submitted && s5.submitted < s4.submitted) out.push(`S5 issued ${s5.submitted} before S4 issued ${s4.submitted}`);

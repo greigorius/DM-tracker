@@ -7,7 +7,8 @@
 //   reissue   issued before, reissue pending (or superseded by an earlier stage's
 //             reissue) → the reissue (Adj) date
 //   na        stage skipped (No Client Approval items have no S4 / S5)
-// Shared by the Release tab and its Excel export.
+// releaseRow reads the old Tasks Adj engine; the Programme page uses releaseRowFromView
+// and releaseEvents (Programme Dates engine).
 // ─────────────────────────────────────────────────────────────────────────────
 import { toDate, toISO, constrLabel } from './schedule.js';
 
@@ -40,33 +41,46 @@ export function releaseRow(row, c) {
 }
 
 // ── Release events ───────────────────────────────────────────────────────────
-// One event per item × stage with a submission date, split around today:
-//   issued   every drawing submitted → the recorded (actual) date
+// One event per item track × stage submission, split around today, from the
+// Programme page views (dates-view.js — the Programme Dates engine):
+//   issued   every drawing submitted → the recorded (actual) date; a stage back C
+//            keeps its earlier issue as an issued event as well as the reissue
 //   overdue  date has passed and not (fully) recorded
-//   due      today or later — forecast, client programme date or reissue
-// `items` are Programme item views ({ id, name, projectId, dwgFirst, dwgCount,
-// stages, entry: { row, c } }). Sorted by date, then item name.
+//   due      today or later — forecast, pinned or reissue
+// Sorted by date, then item name.
 export function releaseEvents(items, today) {
   const out = [];
   for (const i of items) {
-    const { row, c } = i.entry;
-    for (const st of RELEASE_STAGES) {
-      const r = releaseStage(row, c, st);
-      if (!r.date || r.state === 'na' || r.state === 'none') continue;
-      const date = toISO(r.date);
-      const view = i.stages?.find(s => s.key === st.key);
-      const status = r.state === 'done' ? 'issued' : date < today ? 'overdue' : 'due';
+    for (const s of i.stages || []) {
+      if (s.na) continue;
+      const base = {
+        itemId: i.itemId || i.id, viewId: i.id, name: i.name, projectId: i.projectId,
+        stage: s.key, stageLabel: s.label, dwgFirst: i.dwgFirst || null, dwgCount: i.dwgCount || 0,
+      };
+      if (s.closedSub) out.push({ ...base, id: `${i.id}:${s.key}:prev`, date: s.closedSub, status: 'issued', kind: 'act', reissue: false, issued: null });
+      if (!s.sub?.date) continue;
+      const done = s.state === 'closed';
       out.push({
-        id: `${i.id}:${st.key}`, itemId: i.id, name: i.name, projectId: i.projectId,
-        stage: st.key, stageLabel: view?.label || st.label.replace(' Submission', ''),
-        date, status, reissue: r.state === 'reissue',
-        kind: r.state === 'done' ? 'act' : view?.sub?.kind === 'prog' ? 'prog' : 'fc',
-        issued: r.state === 'progress' ? { done: r.done, n: r.n } : null,
-        dwgFirst: i.dwgFirst || null, dwgCount: i.dwgCount || 0,
+        ...base, id: `${i.id}:${s.key}`, date: s.sub.date,
+        status: done ? 'issued' : s.sub.date < today ? 'overdue' : 'due',
+        kind: s.sub.kind, reissue: s.state === 'pending', issued: s.issued || null,
       });
     }
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || (a.name || '').localeCompare(b.name || '', undefined, { numeric: true }));
+}
+
+/** Release workbook row (exportReleaseWorkbook) from a Programme page view. */
+export function releaseRowFromView(v) {
+  const st = key => {
+    const s = v.stages.find(x => x.key === key);
+    if (!s || s.na) return { state: 'na', date: null };
+    if (s.state === 'pending') return { state: 'reissue', date: s.sub.date };
+    if (s.state === 'closed') return { state: 'done', date: s.sub.date };
+    if (s.issued) return { state: 'progress', date: s.sub.date, done: s.issued.done, n: s.issued.n };
+    return { state: s.sub.date ? 'forecast' : 'none', date: s.sub.date };
+  };
+  return { name: v.name, constrType: constrLabel(v.nca), dwgFirst: v.dwgFirst, dwgCount: v.dwgCount, stages: { s4: st('s4'), s5: st('s5'), c01: st('c01') } };
 }
 
 // Monday of the week an ISO date falls in (ISO yyyy-mm-dd)

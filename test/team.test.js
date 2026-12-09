@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDtEmail, programmeChangesFor, teamIssues, teamErrorCount, todoStatus, weekCommencing, groupByItem, isOpenTodo, isClosedTodoStatus } from '../hub-core/team.js';
+import { buildDtEmail, teamIssues, teamErrorCount, todoStatus, weekCommencing, groupByItem, isOpenTodo, isClosedTodoStatus } from '../hub-core/team.js';
 import { actionStatusSet } from '../src/pages/actions/model.js';
 import { mappers } from '../hub-core/mappers.js';
 
@@ -138,23 +138,54 @@ test('team issues and error count', () => {
   assert.equal(teamErrorCount(i), 5);
 });
 
-test('programme changes: DT on the item or a drawing, last 14 days, shown first in the email', () => {
-  const itemsDt = new Map([['i1', { id: 'i1', title: 'Suffix 200', projectId: 'p1', dtIds: ['dt1'] }], ['i2', { id: 'i2', title: 'Suffix 110', projectId: 'p1' }], ['i3', { id: 'i3', title: 'Suffix 300' }]]);
-  const act = (id, itemId, at, o) => ({ id, tag: '#programme', itemIds: [itemId], at, title: 'Programme revised', detail: 'S5 Submission: 12/01/27 → 19/01/27\nProduction: 04/02/27 → 11/02/27\n\nclient programme 26/11', ...o });
-  const activity = [
-    act('a1', 'i1', '2026-11-01'),
-    act('a2', 'i2', '2026-10-29T10:00:00Z'),          // drawing DT
-    act('a3', 'i1', '2026-10-01'),                    // too old
-    act('a4', 'i3', '2026-11-01'),                    // not this DT's item
-    act('a5', 'i1', '2026-11-01', { tag: '#note' }),  // not a programme entry
+import { dtItemsFor } from '../hub-core/team.js';
+
+test('DT items: open items (item DT or drawing DT) with DT start / delivery of current and upcoming stages', () => {
+  const dt = { id: 'dt1', title: 'Xavi Querol', role: 'DT' };
+  const st = (key, label, state, start, del) => ({ key, label, state, na: false, start: { date: start }, del: { date: del }, sub: { date: del } });
+  const tasks = [
+    { id: 'a', title: 'A open', projectId: 'p', status: 'In Progress', dtIds: ['dt1'] },
+    { id: 'b', title: 'B via drawing', projectId: 'p', status: 'In Progress', dtIds: [] },
+    { id: 'c', title: 'C in production', projectId: 'p', status: 'In Production', dtIds: ['dt1'] },
+    { id: 'd', title: 'D other DT', projectId: 'p', status: 'In Progress', dtIds: ['x'] },
   ];
-  const drawings = [{ id: 'd1', itemIds: ['i2'], dtIds: ['dt1'] }];
-  const p = programmeChangesFor(dt, { activity, itemsById: itemsDt, drawings, today });
-  assert.deepEqual(p.map(x => x.itemId), ['i1', 'i2']);
-  assert.deepEqual(p[0].lines, ['S5 Submission: 12/01/27 → 19/01/27', 'Production: 04/02/27 → 11/02/27'], 'note after the blank line left out');
-  const e = buildDtEmail({ dt, todos: [], programme: p, itemsById: itemsDt, projectsById: projects, today });
-  assert.ok(!e.empty, 'programme changes alone make an email');
-  assert.match(e.tableHtml, /Programme changes/);
-  assert.ok(e.tableHtml.indexOf('Programme changes') < e.tableHtml.indexOf('Needs attention'));
-  assert.match(e.tableText, /PROGRAMME CHANGES\n  Suffix 200/);
+  const drawings = [{ id: 'w', itemIds: ['b'], dtIds: ['dt1'] }];
+  const views = [
+    { itemId: 'a', track: '', stages: [st('s4', 'S4', 'closed', '2026-10-01', '2026-10-10'), st('s5', 'S5', 'open', '2026-12-01', '2026-12-10'), st('c01', 'A4.5', 'open', '2027-01-05', '2027-01-08')] },
+  ];
+  const items = dtItemsFor(dt, { tasks, drawings, views });
+  assert.deepEqual(items.map(i => i.title), ['A open', 'B via drawing']);
+  assert.deepEqual(items[0].stages.map(s => s.label), ['S5', 'A4.5'], 'issued S4 left out');
+  assert.equal(items[1].noDates, true);
+  const e = buildDtEmail({ dt, items, itemsById: new Map(tasks.map(t => [t.id, t])), projectsById: new Map([['p', '24-367']]), today: '2026-12-15' });
+  assert.match(e.html, /Your items/);
+  assert.match(e.html, /DT delivery/);
+  assert.match(e.html, /5 d late/, 'S5 DT delivery 10 Dec passed');
+  assert.match(e.tableText, /YOUR ITEMS/);
+  assert.doesNotMatch(e.html, /Submission/);
+  assert.equal(e.meta.itemCount, 2);
+});
+
+test('DT email leaves out tasks, actions and programme changes on closed items', () => {
+  const dt = { id: 'dt1', title: 'Sam B', role: 'DT' };
+  const itemsById = new Map([['o', { id: 'o', title: 'Open item', status: 'In Progress' }], ['p', { id: 'p', title: 'Prod item', status: 'In Production' }], ['x', { id: 'x', title: 'Gone', status: 'Omitted' }]]);
+  const todo = (id, item) => ({ id, title: `todo ${id}`, personIds: ['dt1'], status: 'Not Started', itemIds: item ? [item] : [] });
+  const e = buildDtEmail({ dt, todos: [todo('1', 'o'), todo('2', 'p'), todo('3', 'x'), todo('4', null)], itemsById, projectsById: new Map(), today: '2026-12-08' });
+  assert.equal(e.meta.taskCount, 2);
+  assert.doesNotMatch(e.html, /Programme changes/);
+  assert.doesNotMatch(e.html, /Prod item|Gone/);
+  assert.match(e.html, /todo 1/);
+  assert.match(e.html, /todo 4/);
+});
+
+test('DT email filtered to one project: only rows and items on that project', () => {
+  const dt = { id: 'dt1', title: 'Sam B', role: 'DT' };
+  const itemsById = new Map([['a', { id: 'a', title: 'A item', status: 'In Progress', projectId: 'p1' }], ['b', { id: 'b', title: 'B item', status: 'In Progress', projectId: 'p2' }]]);
+  const todo = (id, item) => ({ id, title: `todo ${id}`, personIds: ['dt1'], status: 'Not Started', itemIds: item ? [item] : [] });
+  const items = [{ itemId: 'a', title: 'A item', projectId: 'p1', stages: [], noDates: true }, { itemId: 'b', title: 'B item', projectId: 'p2', stages: [], noDates: true }];
+  const e = buildDtEmail({ dt, todos: [todo('1', 'a'), todo('2', 'b'), todo('3', null)], items, itemsById, projectsById: new Map([['p1', '24-367 Obs Hall'], ['p2', '24-354 Aud']]), today: '2026-12-08', projectId: 'p1' });
+  assert.equal(e.meta.taskCount, 1);
+  assert.equal(e.meta.itemCount, 1);
+  assert.match(e.subject, /24-367 Obs Hall/);
+  assert.doesNotMatch(e.html, /B item|todo 2|todo 3/);
 });

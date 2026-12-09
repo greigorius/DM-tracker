@@ -1,11 +1,11 @@
 // Review (landing tab): items grouped by what they need from you, with the
-// selected item's dates, drawings and the inputs that can be set here.
+// selected item's dates and drawings. Dates are changed on Workspace → Items.
 import { useEffect, useMemo, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { ExternalLink } from 'lucide-react';
-import { Card, cx, useToast } from '../../components/ui/index.js';
+import { Card, cx } from '../../components/ui/index.js';
 import { GROUPS, fmt } from '../../../hub-core/programme/view.js';
-import { useUpdateProgrammeItem } from '../../hooks/programme.js';
-import { StageGrid, DrawingGrid, ItemInputs, Flags } from './parts.jsx';
+import { StageGrid, DrawingGrid, Flags } from './parts.jsx';
 import { TONE_TEXT } from './kinds.js';
 
 const BOX = {
@@ -18,8 +18,6 @@ export function ReviewTab({ items, today, selected, onSelect, projectName }) {
   const groups = useMemo(() => GROUPS.map(g => ({ ...g, items: items.filter(i => i.group === g.key) })).filter(g => g.items.length), [items]);
   const sel = items.find(i => i.id === selected) || groups[0]?.items[0] || null;
   const detailRef = useRef(null);
-  const update = useUpdateProgrammeItem();
-  const toast = useToast();
 
   // On a phone the detail sits under the list: bring it into view on pick
   const pick = id => {
@@ -27,14 +25,6 @@ export function ReviewTab({ items, today, selected, onSelect, projectName }) {
     if (window.matchMedia('(max-width: 1023px)').matches) requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
   };
   useEffect(() => { if (!selected && sel) onSelect(sel.id, true); }, [selected, sel, onSelect]);
-
-  const save = set => update.mutate({ id: sel.id, set }, {
-    onSuccess: r => {
-      const n = r?.sync?.done?.[0]?.count || 0;
-      toast.show(n ? `Saved · ${n} Adj date${n === 1 ? '' : 's'} written to Notion` : r?.sync?.blocked?.some(b => b.id === sel.id) ? 'Saved · dates not written (order check)' : 'Saved');
-    },
-    onError: e => toast.show(`Could not save: ${e.message}`, { tone: 'danger' }),
-  });
 
   if (!items.length) return <Card className="p-4 text-[14px] text-muted">No items match these filters.</Card>;
 
@@ -76,14 +66,19 @@ export function ReviewTab({ items, today, selected, onSelect, projectName }) {
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="flex flex-col gap-1.5 min-w-0">
               <span className="section-label text-[11px]">
-                {[sel.status, sel.prog && 'programme-driven', sel.dwgCount && `${sel.dwgCount} drawing${sel.dwgCount === 1 ? '' : 's'}`, sel.dwgFirst].filter(Boolean).join(' · ')}
+                {[sel.status, sel.track && `track ${sel.track}`, sel.dwgCount && `${sel.dwgCount} drawing${sel.dwgCount === 1 ? '' : 's'}`, sel.dwgFirst].filter(Boolean).join(' · ')}
               </span>
               <h2 className="m-0 text-[24px] font-semibold leading-tight">{sel.name}</h2>
               {!projectName && <span className="font-mono text-[12px] text-muted">{sel.projectName}</span>}
             </div>
-            <a href={sel.url} target="_blank" rel="noreferrer" className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong text-text-2 no-underline font-mono text-[12px] uppercase tracking-[0.08em] hover:bg-surface-hi">
-              Open in Notion <ExternalLink size={13} aria-hidden="true" />
-            </a>
+            <span className="flex flex-wrap gap-2">
+              <Link to={`/workspace/items?project=${sel.projectId}&item=${sel.itemId}`} className="min-h-11 px-3 inline-flex items-center gap-2 border border-accent/60 text-accent no-underline font-mono text-[12px] uppercase tracking-[0.08em] hover:bg-surface-hi">
+                Edit programme
+              </Link>
+              <a href={sel.url} target="_blank" rel="noreferrer" className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong text-text-2 no-underline font-mono text-[12px] uppercase tracking-[0.08em] hover:bg-surface-hi">
+                Open in Notion <ExternalLink size={13} aria-hidden="true" />
+              </a>
+            </span>
           </div>
 
           <div className={cx('flex flex-col gap-3 px-5 py-4 border', BOX[sel.group])}>
@@ -98,7 +93,6 @@ export function ReviewTab({ items, today, selected, onSelect, projectName }) {
 
           <StageGrid item={sel} today={today} />
           <DrawingGrid item={sel} />
-          {!sel.closed && <ItemInputs key={sel.id} item={sel} onSave={save} saving={update.isPending} />}
         </section>
       )}
     </div>

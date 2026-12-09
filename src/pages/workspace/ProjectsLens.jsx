@@ -108,7 +108,12 @@ function ProjectPeek({ p, d, client, prog, counts }) {
   const [showClosed, setShowClosed] = useState(false);
   const [sort, setSort] = useState('name');
   const { items: progItems } = useProgramme(p.id);
-  const next = useMemo(() => new Map(progItems.map(i => [i.id, i.next])), [progItems]);
+  // Earliest next date across the item's tracks (Programme Dates, as on the Items page)
+  const next = useMemo(() => {
+    const m = new Map();
+    for (const i of progItems) if (i.next && (!m.get(i.itemId) || i.next.date < m.get(i.itemId).date)) m.set(i.itemId, i.next);
+    return m;
+  }, [progItems]);
   const coord = useMemo(() => coordIndex(d.all.tasks).get(p.id)?.item?.id, [d.all.tasks, p.id]);
   const all = d.all.tasks.filter(t => !t.archived && t.projectId === p.id && t.status !== 'Omitted');
   const rows = all.filter(t => showClosed || !DONE_STATUSES.has(t.status))

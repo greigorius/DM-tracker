@@ -3,6 +3,7 @@
 // editable (saved on change); the rest are shown read-only. Worked out in the
 // browser from the snapshots with the same rules as the automation
 // (hub-core/item-status.js → netlify/functions/_statusRules.js).
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import { Badge, useToast, cx } from '../../components/ui/index.js';
@@ -101,6 +102,23 @@ function VcLine({ v, holding, lookups, t }) {
   );
 }
 
+// Withdraw an obsolete drawing: today's date + a reason on the drawing schedule. It then
+// drops out of item counts, stages, programme dates and DT lists (reinstate from the list).
+function Withdraw({ x, t, onSave }) {
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState('');
+  if (!open) return <Mini onClick={() => setOpen(true)}>Withdraw</Mini>;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <input autoFocus value={why} onChange={e => setWhy(e.target.value)} placeholder="Reason (e.g. superseded by 34420)" aria-label={`Reason for withdrawing ${x.title || 'drawing'}`}
+        onKeyDown={e => { if (e.key === 'Enter') { onSave({ withdrawn: t, withdrawnReason: why.trim() || null }); setOpen(false); } if (e.key === 'Escape') setOpen(false); }}
+        className="min-h-9 w-[240px] px-2 bg-ground border border-line-strong text-[13px] outline-none focus:border-accent" />
+      <Mini onClick={() => { onSave({ withdrawn: t, withdrawnReason: why.trim() || null }); setOpen(false); }}>Confirm</Mini>
+      <Mini onClick={() => setOpen(false)}>Cancel</Mini>
+    </span>
+  );
+}
+
 /** The full position, with trigger fields. */
 export function ItemPosition({ itemId, d, lookups = {} }) {
   const m = statusModel(d);
@@ -143,12 +161,13 @@ export function ItemPosition({ itemId, d, lookups = {} }) {
       </Section>
       <Section title="Drawings (status set by Drawing Flow; pick the DT drawing each one)" empty={!l.dws.length}>
         <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
-          {l.dws.map(x => {
+          {l.dws.filter(x => !x.withdrawn).map(x => {
             const r = ruled.get(bare(x.id));
             const last = latestSubmission((m.subsOf.get(bare(x.id)) || []).map(s => ({ ...s, created: s.createdAt })));
             return (
               <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
                 <Ext href={x.url}>{x.title || 'No number'}</Ext>
+                {(x.stage || x.rev) && <span className="font-mono text-[12px] text-text-2">{[x.stage && String(x.stage).split(' - ')[0], x.rev && `(${x.rev})`].filter(Boolean).join(' ')}</span>}
                 <Sel label={`DT for ${x.title || 'drawing'}`} value={x.dtIds?.[0] || ''} onChange={v => assignDt(x, v)} blank="DT…" options={dtOptions} />
                 {r && !x.lockStatus ? <Move from={x.status} to={r.proposed} /> : <St v={x.status} />}
                 {x.lockStatus && <Badge tone="muted">Locked</Badge>}
@@ -156,10 +175,26 @@ export function ItemPosition({ itemId, d, lookups = {} }) {
                   {[last ? `last: ${[last.stage, last.status, last.grade].filter(Boolean).join(' ')}${last.blocked ? ' · BLOCKED' : ''}` : 'no submissions',
                     x.c01?.signOff && `C01 signed ${fmtDay(x.c01.signOff)}`, x.prd?.scheduled && `production ${fmtDay(x.prd.scheduled)}`].filter(Boolean).join(' · ')}
                 </span>
+                <Withdraw x={x} t={t} onSave={set => saveDwg(x.id, set)} />
               </li>
             );
           })}
         </ul>
+        {l.dws.some(x => x.withdrawn) && (
+          <details className="mt-1">
+            <summary className="cursor-pointer font-mono text-[12px] text-muted">{l.dws.filter(x => x.withdrawn).length} withdrawn (left out of counts and programme dates)</summary>
+            <ul className="m-0 mt-1.5 p-0 list-none flex flex-col gap-1.5">
+              {l.dws.filter(x => x.withdrawn).map(x => (
+                <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                  <span className="line-through"><Ext href={x.url}>{x.title || 'No number'}</Ext></span>
+                  <Badge tone="muted">Withdrawn {fmtDay(x.withdrawn)}</Badge>
+                  {x.withdrawnReason && <span className="text-[12px]">{x.withdrawnReason}</span>}
+                  <Mini onClick={() => saveDwg(x.id, { withdrawn: null, withdrawnReason: null })}>Reinstate</Mini>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </Section>
     </div>
   );

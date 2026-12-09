@@ -9,10 +9,11 @@ import { Pin, PinOff, RotateCcw, X } from 'lucide-react';
 import { Badge, cx, useToast } from '../../components/ui/index.js';
 import { useItemForecast, useApplyItemProgramme } from '../../hooks/programmeDates.js';
 import { useUpdateRecord } from '../../hooks/hub.js';
-import { itemTracks, drawingPositions, suggestTracks, itemForecast, pendingReverts, storedForecast, movedDates } from '../../../hub-core/programme/item-forecast.js';
+import { itemTracks, drawingPositions, suggestTracks, itemForecast, pendingReverts, storedForecast, movedDates, cleanTrackName } from '../../../hub-core/programme/item-forecast.js';
 import { useDraft, useDraftIds, setDraft, clearDraft, draftKey } from './drafts.js';
 import { fmt } from '../../../hub-core/programme/view.js';
-import { wdBetween } from '../../../hub-core/programme/schedule.js';
+import { wdBetween, REISSUE_REASONS } from '../../../hub-core/programme/schedule.js';
+import { useUpdateProgrammeItem } from '../../hooks/programme.js';
 
 const ISSUE = new Set(['S4', 'S5', 'A4.5', 'PRD']);
 const NAME = { S4: 'Approval issue', S5: 'Revision issue', 'A4.5': 'Construction issue', PRD: 'Production issue', Production: 'Production', Install: 'Install' };
@@ -96,7 +97,7 @@ function StageEditor({ s, b, row = {}, d = {}, set, today, revert }) {
   const startSet = re ? re.startOverride : s.startOverride || (d.ovStart ?? row.ovStart);
   const apprSet = re ? re.apprOverride : s.apprOverride;
   const tone = s.conflict ? 'danger' : s.startPast ? 'danger' : pinned ? 'accent' : s.subActual && !re ? 'ok' : re ? 'accent' : 'muted';
-  const tag = s.noForecast ? 'Past drawing' : re ? `Reissue (back ${s.grade})${pinned ? ' · pinned' : early ? ` · latest for ${drivenBy}` : ''}` : s.subActual ? (s.apprActual ? `Issued · ${s.grade || 'returned'}` : 'Issued · awaiting') : pinned ? 'Pinned' : early ? `Latest for ${drivenBy}` : 'Forecast';
+  const tag = s.noForecast ? 'Past drawing' : re ? `Reissue (${s.reissueReason || `back ${s.grade}`})${pinned ? ' · pinned' : early ? ` · latest for ${drivenBy}` : ''}` : s.subActual ? (s.apprActual ? `Issued · ${s.grade || 'returned'}` : 'Issued · awaiting') : pinned ? 'Pinned' : early ? `Latest for ${drivenBy}` : 'Forecast';
   const startKind = s.subActual && !re ? (s.dtStartAssumed ? 'Assumed' : 'Actual') : startSet ? 'Set' : early || pinned ? 'Latest' : 'Forecast';
   const subKind = s.subActual && !re ? 'Actual' : pinned ? 'Pinned' : early ? 'Latest' : 'Forecast';
   const apprKind = s.apprActual && !re ? 'Actual' : apprSet ? 'Set' : early ? 'Latest' : 'Forecast';
@@ -380,7 +381,7 @@ function TrackSetup({ item, ctx, onDone }) {
   const saveAll = async () => {
     let bad = 0;
     for (const d of changed) {
-      try { await save.mutateAsync({ id: d.id, set: { track: (edits[d.id] || '').trim() } }); } catch { bad++; }
+      try { await save.mutateAsync({ id: d.id, set: { track: cleanTrackName(edits[d.id]) } }); } catch { bad++; }
     }
     if (bad) toast.show(`${bad} drawing${bad === 1 ? '' : 's'} not saved`, { tone: 'danger' });
     else { toast.show(`Tracks saved on ${changed.length} drawing${changed.length === 1 ? '' : 's'}`); setEdits({}); onDone?.(); }
@@ -388,7 +389,7 @@ function TrackSetup({ item, ctx, onDone }) {
   return (
     <div className="flex flex-col gap-3 p-4 bg-surface border border-line-strong">
       <span className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[13px] text-text-2">Put drawings that run on their own timeline (a zone, a late addition) on a track. Blank = the main track.</span>
+        <span className="text-[13px] text-text-2">Put drawings that run on their own timeline (a zone, a late addition) on a track. Blank (or "Main") = the main track. Suggest by stage leaves drawings not issued yet on the main track.</span>
         <span className="flex gap-2">
           <button type="button" onClick={suggest} className="min-h-9 px-3 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] cursor-pointer">Suggest by stage</button>
           <button type="button" onClick={saveAll} disabled={!changed.length || save.isPending} className="min-h-9 px-3 border border-accent text-accent bg-transparent font-mono text-[12px] cursor-pointer disabled:opacity-40">{save.isPending ? 'Saving…' : `Save ${changed.length || ''}`}</button>
@@ -407,6 +408,35 @@ function TrackSetup({ item, ctx, onDone }) {
         ))}
       </ul>
     </div>
+  );
+}
+
+// Reissue a stage that came back without a C (e.g. a design change after a B): Reissue Stage +
+// Reissue Reason on the item. The forecast plans the reissue from today; the sync clears both
+// once that stage has been reissued.
+function ReissueControl({ item }) {
+  const update = useUpdateProgrammeItem();
+  const toast = useToast();
+  const stage = item.sched?.reissueStage ?? item.reissueStage ?? '';
+  const reason = item.sched?.reissueReason ?? item.reissueReason ?? '';
+  const save = set => update.mutate({ id: item.id, set }, { onError: e => toast.show(`Could not save: ${e.message}`, { tone: 'danger' }) });
+  const ctl = 'min-h-11 px-2 bg-ground border text-[13px] outline-none focus:border-accent cursor-pointer disabled:opacity-50';
+  return (
+    <span className="inline-flex items-center gap-1.5" title="Reissue a stage that came back without a C, e.g. after a design change. Planned from today; cleared automatically once reissued.">
+      <span className="font-mono text-[12px] text-text-2">Reissue</span>
+      <select aria-label="Reissue stage" value={stage} disabled={update.isPending} onChange={e => save({ reissueStage: e.target.value || null })}
+        className={cx(ctl, stage ? 'border-accent text-accent' : 'border-line-strong text-text-2')}>
+        <option value="">None</option>
+        {['S4', 'S5', 'A4.5', 'PRD'].map(x => <option key={x} value={x}>{x}</option>)}
+      </select>
+      {stage && (
+        <select aria-label="Reissue reason" value={reason} disabled={update.isPending} onChange={e => save({ reissueReason: e.target.value || null })}
+          className={cx(ctl, 'border-line-strong text-text-2')}>
+          <option value="">No reason</option>
+          {REISSUE_REASONS.map(x => <option key={x} value={x}>{x}</option>)}
+        </select>
+      )}
+    </span>
   );
 }
 
@@ -447,6 +477,7 @@ export function ProgrammeEditor({ item, ctx, today, fallback }) {
           className={cx('min-h-11 px-3 inline-flex items-center gap-2 border font-mono text-[12px] cursor-pointer bg-transparent', setup ? 'border-accent text-accent' : 'border-line-strong text-text-2 hover:bg-surface-hi')}>
           <Layers size={13} aria-hidden="true" /> {multi ? 'Tracks' : 'Split into tracks'}
         </button>
+        <ReissueControl item={item} />
       </span>
       {setup && <TrackSetup item={item} ctx={ctx} onDone={() => setSetup(false)} />}
       <LaneEditor key={track || 'main'} item={item} ctx={ctx} today={today} fallback={fallback} track={track} drawings={cur?.drawings.length ?? 0} />
