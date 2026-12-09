@@ -130,6 +130,7 @@ export async function applyProgramme({ ids, projectId = null, deadline, max = In
 // body: { manualDtStart: { s5?: 'YYYY-MM-DD'|null, c01?: … }, reissueReason, programmeDriven,
 //         dateOfInstruction, accel: { accS5ReviewDays: 2, … } }
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
+export const REISSUE_STAGES = ['S4', 'S5', 'A4.5', 'PRD'];
 const START_PROP = { s5: '2nd DT Start (Adj)', c01: 'Constr. DT Start (Adj)' };
 
 export async function updateProgrammeItem(id, body = {}) {
@@ -151,6 +152,10 @@ export async function updateProgrammeItem(id, body = {}) {
   if (body.reissueReason !== undefined) {
     if (body.reissueReason && !REISSUE_REASONS.includes(body.reissueReason)) throw bad('Unknown reissue reason');
     props['Reissue Reason'] = { select: body.reissueReason ? { name: body.reissueReason } : null };
+  }
+  if (body.reissueStage !== undefined) {
+    if (body.reissueStage && !REISSUE_STAGES.includes(body.reissueStage)) throw bad('Unknown reissue stage');
+    props['Reissue Stage'] = { select: body.reissueStage ? { name: body.reissueStage } : null };
   }
   if (body.programmeDriven !== undefined) props['Programme-driven'] = { checkbox: !!body.programmeDriven };
   if (body.dateOfInstruction !== undefined) {

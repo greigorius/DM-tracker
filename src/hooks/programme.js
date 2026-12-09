@@ -81,10 +81,11 @@ export function applyInputs(row, set) {
     sched.manualDtStart = [...marks];
   }
   if (set.reissueReason !== undefined) sched.reissueReason = set.reissueReason || null;
+  if (set.reissueStage !== undefined) sched.reissueStage = set.reissueStage || null;
   if (set.programmeDriven !== undefined) sched.programmeDriven = !!set.programmeDriven;
   if (set.dateOfInstruction !== undefined) sched.dateOfInstruction = set.dateOfInstruction || null;
   for (const [k, v] of Object.entries(set.accel || {})) sched[k] = v === '' ? null : v;
-  return { ...row, sched, reissueReason: sched.reissueReason, programmeDriven: sched.programmeDriven };
+  return { ...row, sched, reissueReason: sched.reissueReason, reissueStage: sched.reissueStage, programmeDriven: sched.programmeDriven };
 }
 
 export function useUpdateProgrammeProject() {

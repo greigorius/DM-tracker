@@ -158,6 +158,13 @@ export async function runSync({ budgetMs = 22_000, forceFull = false, allowFull 
     catch (err) { console.error('[sync] item status:', err.message); status = { error: err.message }; }
   }
 
+  // Reissue Stage housekeeping: clear it once the stage has gone out again (hub-core/programme/reissue-sync.js)
+  let reissue = null;
+  if (Date.now() < deadline) {
+    try { const { applyReissueClears } = await import('./programme/reissue-sync.js'); reissue = await applyReissueClears({ deadline }); }
+    catch (err) { console.error('[sync] reissue stage:', err.message); reissue = { error: err.message }; }
+  }
+
   // Programme Dates forecasts (hub-core/programme/forecast-sync.js). Only writes when PROGRAMME_FORECAST=on.
   let forecasts = null;
   const { forecastMode, applyForecasts } = await import('./programme/forecast-sync.js');
@@ -178,6 +185,7 @@ export async function runSync({ budgetMs = 22_000, forceFull = false, allowFull 
   meta.lastRun = { at: meta.syncedAt, ms: Date.now() - t0, results, skipped, needsFull,
     ...(bic && { bic: { written: bic.done?.length || 0, failed: bic.failed?.length || 0, remaining: bic.remaining, error: bic.error } }),
     ...(status && { status: { written: status.done?.length || 0, failed: status.failed?.length || 0, remaining: status.remaining, error: status.error } }),
+    ...(reissue && (reissue.done?.length || reissue.error) && { reissue: { cleared: reissue.done?.map(d => d.title), error: reissue.error } }),
     ...(forecasts && { forecasts: { written: forecasts.done?.length || 0, failed: forecasts.failed?.length || 0, remaining: forecasts.remaining, error: forecasts.error } }),
     ...(programme && { programme: { written: programme.done?.length || 0, failed: programme.failed?.length || 0, blocked: programme.blocked?.length || 0, remaining: programme.remaining, error: programme.error } }) };
   await store.setJSON(META_KEY, meta);

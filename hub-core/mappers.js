@@ -87,6 +87,7 @@ function schedInputs(page) {
     noClientApproval: tCheck(page, 'No Client Approval'),
     programmeDriven: tCheck(page, 'Programme-driven'),
     reissueReason: P(page, 'Reissue Reason')?.select?.name ?? null,
+    reissueStage: P(page, 'Reissue Stage')?.select?.name ?? null,
     manualDtStart: tMulti(page, 'Manual DT Start'),
     subAdj1In: tDate(page, '1st Submission Date (Adj)'),
     subAdj2In: tDate(page, '2nd Submission Date (Adj)'),
@@ -147,6 +148,7 @@ export const mappers = {
     noClientApproval: v(page, 'No Client Approval'),
     programmeDriven: v(page, 'Programme-driven'),
     reissueReason: v(page, 'Reissue Reason'),
+    reissueStage: v(page, 'Reissue Stage'),
     sched: schedInputs(page),
     // Submission dates exactly as the Scheduling Tool stores them on the Tasks DB
     // (Adj = current forecast / reissue date, Plan = locked baseline). Read by the Timeline.

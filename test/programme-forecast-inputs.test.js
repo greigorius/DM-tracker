@@ -159,3 +159,25 @@ test('reissue: a production pin works back into the reissue', () => {
   assert.equal(r.S4.reissue.appr, wd(r.S5.dtStart, -3));
   assert.ok(r.S4.reissue.float < 0 && r.S4.conflict > 0);
 });
+
+test('Reissue Stage reissues that stage after a B return, from today; not once a later stage has gone', () => {
+  const r2 = { sub1ActDate: '2026-01-26', s4Date: '2026-02-17', s4Status: ['B'], sub2ActDate: '2026-03-03', s5Date: '2026-03-24', s5Status: ['B'], dateOfInstruction: '2025-12-01' };
+  const go = row => Object.fromEntries(forecastItem({ row, task, stages: { S4: {}, S5: {}, 'A4.5': {}, Production: {}, Install: {} }, project: {}, holds: [], today: TODAY }).map(s => [s.stage, s]));
+  assert.ok(!go({ ...r2, reissueReason: 'Design Change' }).S5.reissue, 'a Reissue Reason alone does nothing');
+  const r = go({ ...r2, reissueStage: 'S5', reissueReason: 'Design Change' });
+  assert.ok(!r.S4.reissue);
+  assert.ok(r.S5.reissue);
+  assert.equal(r.S5.reissueReason, 'Design Change');
+  assert.equal(r.S5.reissue.dtStart, TODAY, 'starts today, not at the March return');
+  assert.ok(r['A4.5'].dtStart > r.S5.reissue.appr, 'A4.5 follows the reissue return');
+  assert.ok(!go({ ...r2, reissueStage: 'S5', subCActDate: '2026-11-01' }).S5.reissue, 'A4.5 already issued');
+});
+
+import { planReissueClears } from '../hub-core/programme/reissue-sync.js';
+
+test('Reissue Stage is cleared once the stage has gone out again', () => {
+  const dw = (s5) => ({ id: 'd', itemIds: ['i'], type: 'Drawing', s4: { submitted: '2026-01-26', status: 'B', statusDate: '2026-02-17' }, s5, c01: {}, prd: {} });
+  const t = { id: 'i', title: 'Item', reissueStage: 'S5', sched: {} };
+  assert.deepEqual(planReissueClears({ tasks: [t], drawings: [dw({ submitted: '2026-03-03', status: 'B', statusDate: '2026-03-24' })] }), [], 'back B, not reissued yet');
+  assert.equal(planReissueClears({ tasks: [t], drawings: [dw({ submitted: '2026-12-15', status: 'B', statusDate: '2026-03-24' })] })[0].why, 'reissued');
+});
