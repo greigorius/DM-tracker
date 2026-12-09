@@ -21,7 +21,7 @@ export function useProgrammeDates() {
 }
 
 // The next date still to happen on a forecast: { label, date } (shared with the Programme page)
-export { nextDate } from '../../hub-core/programme/dates-view.js';
+export { nextDate, nextWithRev } from '../../hub-core/programme/dates-view.js';
 
 /** One item track: saved forecast, draft forecast and what moved. */
 export function useItemForecast(ctx, item, draft, today, track = '') {

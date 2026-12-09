@@ -35,6 +35,34 @@ export function nextDate(stages, today) {
   return best;
 }
 
+// Latest revision across drawings: P01 < P02 < P02A < C01 (construction issue follows the
+// preliminary series); revisions that don't parse are ignored.
+const REV = /^([A-Z]{1,2})(\d{1,3})([A-Z]?)$/;
+const SERIES = { P: 1, C: 2 };
+const revKey = r => { const m = REV.exec(String(r || '').trim().toUpperCase()); return m && [SERIES[m[1]] ?? 0, Number(m[2]), m[3]]; };
+const revAfter = (a, b) => a[0] - b[0] || a[1] - b[1] || (a[2] > b[2]) - (a[2] < b[2]);
+export function latestRev(drawings) {
+  let best = null, bk = null;
+  for (const d of drawings || []) {
+    const k = revKey(d?.rev);
+    if (k && (!bk || revAfter(k, bk) > 0)) { best = String(d.rev).trim().toUpperCase(); bk = k; }
+  }
+  return best;
+}
+
+/** Next date across an item's lanes (from trackForecasts), with that lane's latest revision: "S5 (P02) Sub". */
+export function nextWithRev(lanes, today) {
+  let best = null;
+  for (const l of lanes || []) {
+    const n = nextDate(l.forecast, today);
+    if (n && (!best || n.date < best.date)) best = { ...n, lane: l.track || '', drawings: l.drawings };
+  }
+  if (!best) return null;
+  const { drawings, ...n } = best;
+  const rev = latestRev(drawings);
+  return { ...n, rev, label: rev ? n.label.replace(/^(\S+)/, `$1 (${rev})`) : n.label };
+}
+
 function stageView(key, s, row, today) {
   const label = key === 'c01' ? (s?.stage === 'PRD' ? 'PRD' : 'A4.5') : key.toUpperCase();
   if (!s || s.notRequired) return { key, label, name: NAME[key], na: true, notRequired: !!s?.notRequired, state: 'na' };

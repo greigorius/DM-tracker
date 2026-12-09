@@ -167,6 +167,7 @@ export function ItemPosition({ itemId, d, lookups = {} }) {
             return (
               <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
                 <Ext href={x.url}>{x.title || 'No number'}</Ext>
+                {(x.stage || x.rev) && <span className="font-mono text-[12px] text-text-2">{[x.stage && String(x.stage).split(' - ')[0], x.rev && `(${x.rev})`].filter(Boolean).join(' ')}</span>}
                 <Sel label={`DT for ${x.title || 'drawing'}`} value={x.dtIds?.[0] || ''} onChange={v => assignDt(x, v)} blank="DT…" options={dtOptions} />
                 {r && !x.lockStatus ? <Move from={x.status} to={r.proposed} /> : <St v={x.status} />}
                 {x.lockStatus && <Badge tone="muted">Locked</Badge>}

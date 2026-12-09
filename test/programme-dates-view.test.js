@@ -135,3 +135,23 @@ test('withdrawn drawings drop out of the forecast and drawing counts', () => {
   assert.equal(before.drawings.dwgs.length - after.drawings.dwgs.length, 1);
   assert.ok(!after.drawings.dwgs.some(d => d.id === 'd2'));
 });
+
+test('latestRev: C series follows P, suffix letters count, junk ignored', async () => {
+  const { latestRev } = await import('../hub-core/programme/dates-view.js');
+  assert.equal(latestRev([{ rev: 'P02' }, { rev: 'P04' }, { rev: 'P03A' }]), 'P04');
+  assert.equal(latestRev([{ rev: 'P04' }, { rev: 'P04A' }]), 'P04A');
+  assert.equal(latestRev([{ rev: 'P09' }, { rev: 'C01' }]), 'C01');
+  assert.equal(latestRev([{ rev: null }, { rev: 'n/a' }]), null);
+});
+
+test('nextWithRev puts the lane\'s latest revision after the stage', async () => {
+  const { nextWithRev } = await import('../hub-core/programme/dates-view.js');
+  const lanes = [
+    { track: '', drawings: [{ rev: 'P02' }], forecast: [{ stage: 'S5', sub: '2027-01-05', appr: '2027-01-19' }] },
+    { track: 'B', drawings: [{ rev: 'P04' }], forecast: [{ stage: 'A4.5', sub: '2027-02-01' }] },
+  ];
+  const n = nextWithRev(lanes, '2026-12-09');
+  assert.equal(n.label, 'S5 (P02) Sub');
+  assert.equal(n.date, '2027-01-05');
+  assert.equal(n.lane, '');
+});

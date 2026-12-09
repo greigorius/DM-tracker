@@ -13,7 +13,7 @@ import { ToolbarSelect, SearchBox, StatusPill } from '../../components/ui/table.
 import { useBootstrap, useSnapshots, useCreateCoordinationItem } from '../../hooks/hub.js';
 import { useToast } from '../../components/ui/index.js';
 import { useProgramme } from '../../hooks/programme.js';
-import { useProgrammeDates, nextDate, trackForecasts } from '../../hooks/programmeDates.js';
+import { useProgrammeDates, nextWithRev, trackForecasts } from '../../hooks/programmeDates.js';
 import { useDraftIds, hasDraft } from './drafts.js';
 import { useBriefData } from '../brief/shared.jsx';
 import { bare } from '../brief/statusModel.js';
@@ -135,7 +135,7 @@ export default function ItemTrackerPage() {
     const m = new Map();
     if (dates.ctx) for (const i of flat) {
       const lanes = trackForecasts(dates.ctx, i, dates.today).filter(l => l.forecast);
-      if (lanes.length) m.set(i.id, { ...nextDate(lanes.flatMap(l => l.forecast), dates.today), lanes: lanes.length });
+      if (lanes.length) m.set(i.id, { ...nextWithRev(lanes, dates.today), lanes: lanes.length });
     }
     return id => (m.has(id) ? m.get(id) : progOf.get(bare(id))?.next || null);
   }, [dates.ctx, dates.today, flat, progOf]);
