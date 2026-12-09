@@ -27,7 +27,7 @@ function notes(stages, today) {
   const out = [];
   for (const s of stages) {
     if (s.conflict > 0) out.push(`${s.stage} needs ${s.conflict} more working days than the date allows`);
-    if (s.reissue) out.push(`${s.stage} reissue (returned ${s.grade})`);
+    if (s.reissue) out.push(`${s.stage} reissue (${s.reissueReason || `returned ${s.grade}`})`);
     const f = s.reissue || s;
     if (!s.subActual && !s.notRequired && !s.noForecast && f.sub && f.sub < today) out.push(`${s.stage} date has passed`);
   }

@@ -124,14 +124,20 @@ export function forecastItem({ row, task, status = task?.status, stages = {}, pr
       s.grade = grade; s.dtDays = s.actualDtDays ?? entered; s.dtSource = s.actualDtDays !== null ? 'actual' : dtSource;
       s.unverified = false;
       prevSub = actSub;
-      if (grade === 'C') {
+      // A Reissue Reason on the item (e.g. Design Change) reissues the latest stage that has come
+      // back, whatever its grade, as long as no later stage has been issued since. It starts no
+      // earlier than today (the return may be months old) unless a DT start is set.
+      const laterIssued = issueStages.slice(issueStages.indexOf(key) + 1).some(k => { const d = D(row[ISSUE[k].sub]); return d && d > actSub; });
+      const byReason = grade !== 'C' && !!row.reissueReason && !!actAppr && !laterIssued;
+      if (grade === 'C' || byReason) {
         // Reissue of the same stage, from the return date. Once a stage is back C the open cycle
         // is the reissue, so the stage's DM inputs drive it: Reissue DT Days, Override DT Start,
         // Pinned Submission, Override Approval (same rules as an unissued stage).
         const rEntered = num(r.reDtDays);
         const rDays = rEntered ?? P[cfg.defaultDt || 'revisionIssue'] ?? 7;
         const rStartFixed = !!ovStart;
-        let rStart = ovStart || actAppr;
+        let rStart = ovStart || (byReason ? maxD(actAppr, T) : actAppr);
+        if (byReason) s.reissueReason = row.reissueReason;
         let rDel = addWDHold(rStart, rDays + coord, H); if (rDel < T) rDel = T;
         let rSub = addWD(rDel, qa); if (rSub < T) rSub = T;
         const re = { dtStart: rStart, dtDel: rDel, sub: rSub, dtDays: rDays, dtSource: rEntered !== null ? 'entered' : 'default' };

@@ -55,7 +55,7 @@ function stageView(key, s, row, today) {
   let tag = 'Forecast', tone = 'muted';
   if (s.noForecast) tag = 'Past drawing · no issue recorded';
   else if (closed) { tag = s.apprActual ? `Issued · ${grade === 'Approved' || s.grade === 'Signed off' ? 'approved' : grade || 'returned'}` : 'Issued · awaiting'; tone = 'ok'; }
-  else if (re) { tag = `Reissue (back ${s.grade || 'C'})${pinned ? ' · pinned' : ''}`; tone = 'accent'; }
+  else if (re) { tag = `Reissue (${s.reissueReason || `back ${s.grade || 'C'}`})${pinned ? ' · pinned' : ''}`; tone = 'accent'; }
   else if (pinned) { tag = 'Pinned'; tone = 'accent'; }
   else if (f.early) { tag = `Latest for ${f.drivenBy}`; tone = 'accent'; }
   if (!closed) {

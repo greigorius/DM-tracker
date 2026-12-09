@@ -159,3 +159,20 @@ test('reissue: a production pin works back into the reissue', () => {
   assert.equal(r.S4.reissue.appr, wd(r.S5.dtStart, -3));
   assert.ok(r.S4.reissue.float < 0 && r.S4.conflict > 0);
 });
+
+test('Reissue Reason reissues the latest returned stage (B grade), from today; not once a later stage has gone', () => {
+  // S4 and S5 back B, A4.5 not issued: a Design Change reissues S5
+  const r2 = { sub1ActDate: '2026-01-26', s4Date: '2026-02-17', s4Status: ['B'], sub2ActDate: '2026-03-03', s5Date: '2026-03-24', s5Status: ['B'], dateOfInstruction: '2025-12-01' };
+  const go = row => Object.fromEntries(forecastItem({ row, task, stages: { S4: {}, S5: {}, 'A4.5': {}, Production: {}, Install: {} }, project: {}, holds: [], today: TODAY }).map(s => [s.stage, s]));
+  const none = go(r2);
+  assert.ok(!none.S5.reissue, 'no reason, B grade: no reissue');
+  const r = go({ ...r2, reissueReason: 'Design Change' });
+  assert.ok(!r.S4.reissue, 'S4 is not the latest return');
+  assert.ok(r.S5.reissue);
+  assert.equal(r.S5.reissueReason, 'Design Change');
+  assert.equal(r.S5.reissue.dtStart, TODAY, 'starts today, not at the March return');
+  assert.ok(r['A4.5'].dtStart > r.S5.reissue.appr, 'A4.5 follows the reissue return');
+  // A4.5 already issued after S5: the reason no longer reissues S5
+  const later = go({ ...r2, reissueReason: 'Design Change', subCActDate: '2026-11-01' });
+  assert.ok(!later.S5.reissue);
+});

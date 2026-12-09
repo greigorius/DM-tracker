@@ -96,7 +96,7 @@ function StageEditor({ s, b, row = {}, d = {}, set, today, revert }) {
   const startSet = re ? re.startOverride : s.startOverride || (d.ovStart ?? row.ovStart);
   const apprSet = re ? re.apprOverride : s.apprOverride;
   const tone = s.conflict ? 'danger' : s.startPast ? 'danger' : pinned ? 'accent' : s.subActual && !re ? 'ok' : re ? 'accent' : 'muted';
-  const tag = s.noForecast ? 'Past drawing' : re ? `Reissue (back ${s.grade})${pinned ? ' · pinned' : early ? ` · latest for ${drivenBy}` : ''}` : s.subActual ? (s.apprActual ? `Issued · ${s.grade || 'returned'}` : 'Issued · awaiting') : pinned ? 'Pinned' : early ? `Latest for ${drivenBy}` : 'Forecast';
+  const tag = s.noForecast ? 'Past drawing' : re ? `Reissue (${s.reissueReason || `back ${s.grade}`})${pinned ? ' · pinned' : early ? ` · latest for ${drivenBy}` : ''}` : s.subActual ? (s.apprActual ? `Issued · ${s.grade || 'returned'}` : 'Issued · awaiting') : pinned ? 'Pinned' : early ? `Latest for ${drivenBy}` : 'Forecast';
   const startKind = s.subActual && !re ? (s.dtStartAssumed ? 'Assumed' : 'Actual') : startSet ? 'Set' : early || pinned ? 'Latest' : 'Forecast';
   const subKind = s.subActual && !re ? 'Actual' : pinned ? 'Pinned' : early ? 'Latest' : 'Forecast';
   const apprKind = s.apprActual && !re ? 'Actual' : apprSet ? 'Set' : early ? 'Latest' : 'Forecast';
