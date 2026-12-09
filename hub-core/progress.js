@@ -32,7 +32,7 @@ export function drawingPct(d, nca = false) {
 export function itemProgress(tasks = [], drawings = []) {
   const byItem = new Map();
   for (const d of drawings) {
-    if (d.archived) continue;
+    if (d.archived || d.withdrawn) continue;
     for (const id of d.itemIds || []) { if (!byItem.has(id)) byItem.set(id, []); byItem.get(id).push(d); }
   }
   const out = new Map();

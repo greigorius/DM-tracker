@@ -86,7 +86,7 @@ export const isOpenItem = i => !i.archived && i.status !== 'Omitted' && !DESIGN_
 export function dtItemsFor(dt, { tasks = [], drawings = [], views = [] }) {
   const bare = id => String(id || '').replace(/-/g, '');
   const viaDrawings = new Set();
-  for (const d of drawings) if (!d.archived && (d.dtIds || []).includes(dt.id)) for (const i of d.itemIds || []) viaDrawings.add(bare(i));
+  for (const d of drawings) if (!d.archived && !d.withdrawn && (d.dtIds || []).includes(dt.id)) for (const i of d.itemIds || []) viaDrawings.add(bare(i));
   const byItem = new Map();
   for (const v of views) { if (!byItem.has(v.itemId)) byItem.set(v.itemId, []); byItem.get(v.itemId).push(v); }
   return tasks

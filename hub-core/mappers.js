@@ -266,6 +266,9 @@ export const mappers = {
     holdNotes: v(page, 'Hold Notes'),
     // Programme track (lane) within the item; '' = the item's main track
     track: (v(page, 'Track') || '').trim(),
+    // Withdrawn / obsolete: left out of every count, stage and programme date
+    withdrawn: day(v(page, 'Withdrawn')),
+    withdrawnReason: v(page, 'Withdrawn Reason'),
   }),
 
   actions: page => ({

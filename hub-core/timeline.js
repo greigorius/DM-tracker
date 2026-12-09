@@ -147,7 +147,7 @@ const byNumber = (a, b) => (a.title || '').localeCompare(b.title || '', undefine
 export function buildTimeline({ items, drawings, projects, today, forecasts }) {
   const byItem = new Map();
   for (const dw of drawings) {
-    if (dw.archived) continue;
+    if (dw.archived || dw.withdrawn) continue;
     for (const id of dw.itemIds || []) {
       if (!byItem.has(id)) byItem.set(id, []);
       byItem.get(id).push(dw);

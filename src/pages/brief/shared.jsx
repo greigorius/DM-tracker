@@ -70,7 +70,7 @@ export function useBriefData(projectId) {
     // assigned to one of its drawings
     const bareId = id => String(id || '').replace(/-/g, '');
     const dwgDts = new Map();
-    for (const x of s.drawings || []) if (!x.archived) for (const iid of x.itemIds || []) for (const pid of x.dtIds || []) {
+    for (const x of s.drawings || []) if (!x.archived && !x.withdrawn) for (const iid of x.itemIds || []) for (const pid of x.dtIds || []) {
       const k = bareId(iid); if (!dwgDts.has(k)) dwgDts.set(k, new Set()); dwgDts.get(k).add(pid);
     }
     return {

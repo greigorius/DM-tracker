@@ -98,7 +98,7 @@ export async function recordGradeReverts(store, reverts, itemsById) {
   const prog = (await readSnapshot(store, 'programme')).rows;
   const dwgNow = (await readSnapshot(store, 'drawings')).rows;
   // Drawings on the same item / track still graded C at that stage (counted drawings only)
-  const stillCOf = g => dwgNow.filter(d => !d.archived && (d.itemIds || []).includes(g.itemId) && (d.track || '').trim() === g.track
+  const stillCOf = g => dwgNow.filter(d => !d.archived && !d.withdrawn && (d.itemIds || []).includes(g.itemId) && (d.track || '').trim() === g.track
     && (!d.type || /^drawing$/i.test(d.type)) && isC(d[g.stage.toLowerCase()]?.status)).length;
   const created = [], events = [];
   for (const g of groupReverts(reverts)) {

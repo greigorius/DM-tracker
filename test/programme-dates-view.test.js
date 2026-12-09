@@ -126,3 +126,12 @@ test('itemPosition: furthest issued stage, else the furthest drawing', () => {
   assert.equal(itemPosition([{ stages: [], drawings: { dwgs: [{ counted: true, pos: { step: 0, label: 'Not issued' } }] } }]), 'Not issued yet');
   assert.equal(itemPosition([]), null);
 });
+
+test('withdrawn drawings drop out of the forecast and drawing counts', () => {
+  const s = snaps();
+  const before = datesItemViews(programmeContext(s), [s.tasks[0]], TODAY)[0];
+  s.drawings = s.drawings.map(d => (d.id === 'd2' ? { ...d, withdrawn: '2026-12-09', withdrawnReason: 'Superseded' } : d));
+  const after = datesItemViews(programmeContext(s), [s.tasks[0]], TODAY)[0];
+  assert.equal(before.drawings.dwgs.length - after.drawings.dwgs.length, 1);
+  assert.ok(!after.drawings.dwgs.some(d => d.id === 'd2'));
+});

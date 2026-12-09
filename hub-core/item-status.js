@@ -26,7 +26,7 @@ export const ITEM_STATUS_OPTIONS = Object.values(ITEM);
 const DECIDED = new Set(['Instruction Received', 'Declined', 'Withdrawn']);
 const OPEN_VC = new Set(['Awaiting Design Info', 'Awaiting Instruction']);
 const c = cleanId;
-const live = r => r && !r.archived;
+const live = r => r && !r.archived && !r.withdrawn;
 const rfiName = r => `${r.number != null ? `RFI ${r.number}: ` : ''}${r.title || 'Untitled RFI'}`;
 
 /**

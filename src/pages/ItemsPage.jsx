@@ -29,7 +29,7 @@ function useCounts(ctx) {
     return {
       rfis: by(ctx.data.rfis || [], isOpenRfi),
       vcs: by(ctx.data.variations || [], isOpenVc),
-      drawings: by(ctx.data.drawings || [], () => true),
+      drawings: by(ctx.data.drawings || [], d => !d.withdrawn),
       drawnBy: drawnByFor(ctx.data.submissions || []),
       stages: stagesFor(ctx.data.tasks || [], ctx.data.drawings || [], ctx.data.submissions || []),
     };
