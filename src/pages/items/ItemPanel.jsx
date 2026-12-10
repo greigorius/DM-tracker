@@ -22,6 +22,7 @@ import { MetricBadges, Blockers } from './ItemSummary.jsx';
 import { itemSummary, groupByAssignee } from './summary.js';
 import { trackForecasts, nextWithRev } from '../../hooks/programmeDates.js';
 import { useDraftIds, draftKey } from './drafts.js';
+import { ItemThread } from './ItemThread.jsx';
 
 import { TODO_STATUSES, fmtAction } from '../../../hub-core/team.js';
 const has = (ids, id) => (ids || []).some(x => bare(x) === bare(id));
@@ -206,12 +207,10 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
   const today = d.today;
   const save = useSave('tasks');
   const [showDoneActions, setShowDoneActions] = useState(false);
-  const [allActivity, setAllActivity] = useState(false);
 
   const actions = useMemo(() => d.all.actions.filter(a => !a.archived && has(a.itemIds, item.id))
     .sort((a, b) => (a.done - b.done) || String(b.received || b.createdAt).localeCompare(String(a.received || a.createdAt))), [d.all.actions, item.id]);
   const itemTodos = useMemo(() => todos.filter(t => !t.archived && has(t.itemIds, item.id)).sort((a, b) => (a.done - b.done) || String(a.end || '9').localeCompare(String(b.end || '9'))), [todos, item.id]);
-  const activity = useMemo(() => d.all.activity.filter(x => !x.archived && has(x.itemIds, item.id)).sort((a, b) => String(b.at).localeCompare(String(a.at))), [d.all.activity, item.id]);
   const suppliers = useMemo(() => (d.all.suppliers || []).filter(x => !x.archived).map(x => ({ value: x.id, label: x.title || 'Untitled' })).sort((a, b) => a.label.localeCompare(b.label)), [d.all.suppliers]);
   const people = useMemo(() => [...d.all.team].filter(p => !p.archived).sort((a, b) => (a.title || '').localeCompare(b.title || '')).map(p => ({ value: p.id, label: p.title })), [d.all.team]);
 
@@ -276,7 +275,9 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
         <Blockers blockers={summary.blockers} />
       </Section>
 
-      <QuickAdd itemId={item.id} />
+      <ItemThread item={item} d={d}>
+        <QuickAdd itemId={item.id} />
+      </ItemThread>
 
       {!isCoord && (
         <Section title="Programme">
@@ -304,17 +305,6 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
             <ul className="m-0 p-0 list-none flex flex-col gap-3">{g.rows.map(t => <TodoRow key={t.id} t={t} people={people} actions={d.all.actions} lookups={lookups} />)}</ul>
           </AssigneeGroup>
         )) : <span className="text-[13px] text-muted">None · use → Task on an action to add one</span>}
-      </Section>
-
-      <Section title="Activity" count={activity.length}
-        right={activity.length > 10 && <button type="button" onClick={() => setAllActivity(s => !s)} className="bg-transparent border-0 p-0 font-mono text-[11px] text-muted cursor-pointer hover:text-text-2 normal-case tracking-normal">{allActivity ? 'Last 10' : 'Show all'}</button>}>
-        {activity.length ? (
-          <ul className="m-0 p-0 list-none flex flex-col gap-1">
-            {(allActivity ? activity : activity.slice(0, 10)).map(x => (
-              <li key={x.id} className="flex gap-3 text-[13px]"><span className="shrink-0 w-24 font-mono text-[12px] text-muted">{fmtDay(x.at)}</span><span className="text-text-2">{x.title}</span></li>
-            ))}
-          </ul>
-        ) : <span className="text-[13px] text-muted">None</span>}
       </Section>
     </section>
   );

@@ -179,3 +179,10 @@ Every programme date in the Hub now comes from one place: the Programme Dates en
 - Team page (Workspace → Team): **Open items** first, sorted by next submission (earliest unissued / reissue submission across tracks, `nextSubmission` in dates-view.js; passed = red "late"); **Closed · design complete** (In Production and beyond, `DESIGN_CLOSED`) collapsed at the bottom. Omitted items aren't listed.
 - DT email: **Your items** table first (`dtItemsFor` in team.js): open items with DT start / DT delivery of current and upcoming stages only. Tasks and actions on closed items are left out. The **Programme changes** block was removed from the email (8 Dec).
 
+
+## Item thread (10 Dec 2026)
+Step 1 of the simplification plan (whiteboard "Axiom DL Hub — simplification plan"): the item's history as one chronological thread on Workspace → Items.
+- `hub-core/item-thread.js` merges, from the snapshots already loaded: submissions (submitted for QA, bounced, issued, graded / signed off; drawings issued together on one day make one entry), RFIs (raised, answered, closed), variations (raised, decided), actions and notes (created; closed on Closed On), Item Activity Log entries and meetings the item was discussed at. Oldest first, newest at the bottom.
+- `src/pages/items/ItemThread.jsx`: filter chips (All, Drawings, RFIs & variations, Actions & notes, Log & meetings), day headers, last 25 with Show earlier. Your notes and actions stand out; logged events sit quieter. The quick add moved under the thread as its composer. The panel's separate Activity section is gone (it's in the thread).
+- Read-only: nothing new is written. Tests: `test/item-thread.test.js`.
+- Not yet in the thread: QA approvals with no issue date (Submissions has no approval date), RFI / variation status changes between raise and answer (no dates for them in the snapshots).
