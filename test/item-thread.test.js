@@ -64,3 +64,11 @@ test('other items, archived rows and undated rows are left out; ids match with o
   }, name);
   assert.deepEqual(t.map(e => e.text), ['mine']);
 });
+
+test('an RFI raised on one of the item\'s drawings shows on the item', () => {
+  const t = itemThread(ITEM, {
+    drawings: [{ id: 'd9', title: 'EIT-24300', itemIds: [ITEM] }],
+    rfis: [{ id: 'r', number: 7, title: 'Sill height', drawingIds: ['d9'], raised: '2026-12-01' }, { id: 'q', number: 8, title: 'Elsewhere', drawingIds: ['dx'], raised: '2026-12-01' }],
+  }, name);
+  assert.deepEqual(t.map(e => e.text), ['RFI-007 raised: Sill height']);
+});

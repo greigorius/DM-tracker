@@ -3,13 +3,13 @@
 // (optimistic, rolled back with a toast if Notion refuses). Status and Ball in
 // Court are derived by the sync, so they are shown with their reason and
 // changed by editing the record that drives them.
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ExternalLink, ArrowRight } from 'lucide-react';
-import { Badge, cx, useToast } from '../../components/ui/index.js';
+import { ExternalLink, ArrowRight, ChevronRight } from 'lucide-react';
+import { Badge, cx, useToast, SidePeek } from '../../components/ui/index.js';
 import { useUpdateRecord, useActionToTask, useCreateAction, useCreateRfi, useCreateVariation, useTaskToAction } from '../../hooks/hub.js';
 import { ItemPosition, St } from '../brief/ItemPosition.jsx';
-import { statusModel, bare } from '../brief/statusModel.js';
+import { statusModel, linked, bare } from '../brief/statusModel.js';
 import { Sel, DateIn, Check, ctl } from '../brief/controls.jsx';
 import { fmtDay } from '../brief/shared.jsx';
 import { StageGrid } from '../programme/parts.jsx';
@@ -23,6 +23,7 @@ import { itemSummary, groupByAssignee } from './summary.js';
 import { trackForecasts, nextWithRev } from '../../hooks/programmeDates.js';
 import { useDraftIds, draftKey } from './drafts.js';
 import { ItemThread } from './ItemThread.jsx';
+import { itemThread } from '../../../hub-core/item-thread.js';
 
 import { TODO_STATUSES, fmtAction } from '../../../hub-core/team.js';
 const has = (ids, id) => (ids || []).some(x => bare(x) === bare(id));
@@ -202,6 +203,30 @@ function AssigneeGroup({ label, count, children }) {
   );
 }
 
+// ── Summary card: one line or two on the main page; opens its side peek ─────
+function PeekCard({ title, count, lines, alert, onOpen }) {
+  return (
+    <button type="button" onClick={onOpen}
+      className={cx('group flex-[1_1_200px] flex flex-col gap-1.5 p-4 text-left bg-surface hover:bg-surface-hi border-0 border-l-2 cursor-pointer min-w-0', alert ? 'border-danger' : 'border-transparent')}>
+      <span className="flex items-center justify-between gap-2 w-full">
+        <span className="section-label text-[11px]">{title}{count != null && <span className="text-muted"> · {count}</span>}</span>
+        <ChevronRight size={14} className="text-muted group-hover:text-text-2" aria-hidden="true" />
+      </span>
+      {lines.filter(Boolean).map((l, i) => (
+        <span key={i} className={cx('text-[13px] break-words', i === 0 ? 'text-text-2' : 'font-mono text-[12px] text-muted', l.tone === 'danger' && 'text-danger')}>{l.text ?? l}</span>
+      ))}
+    </button>
+  );
+}
+
+const PEEKS = [
+  { id: 'thread', title: 'Log and activity' },
+  { id: 'actions', title: 'Actions & notes' },
+  { id: 'todos', title: 'To-dos' },
+  { id: 'rfis', title: 'RFIs & variations' },
+  { id: 'drawings', title: 'Drawings' },
+];
+
 // ── Panel ───────────────────────────────────────────────────────────────────
 export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onClose, dates }) {
   const today = d.today;
@@ -233,6 +258,62 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
   // Lists sub-divided by assignee: the person responsible, else who it sits with
   const actionGroups = groupByAssignee(shown, a => (a.type === 'Note' ? 'Notes' : (a.personIds || []).map(d.personName).filter(Boolean).join(', ') || a.bic || 'Unassigned'));
   const todoGroups = groupByAssignee(itemTodos, t => d.personName(t.personIds?.[0]) || 'Unassigned');
+
+  // Side peeks: one open at a time, closed when you pick another item
+  const [peekState, setPeekState] = useState(null);
+  const peek = peekState?.item === item.id ? peekState.id : null;
+  const openPeek = id => setPeekState({ item: item.id, id });
+  const closePeek = useCallback(() => setPeekState(null), []);
+
+  // What each summary card says
+  const thread = useMemo(() => itemThread(item.id, d.all, d.personName), [item.id, d.all, d.personName]);
+  const pos = useMemo(() => linked(d, statusModel(d), item.id), [d, item.id]);
+  const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  const realOpen = openActions.filter(a => a.type !== 'Note');
+  const overdueActions = realOpen.filter(a => a.due && a.due < today).length;
+  const blockingActions = realOpen.filter(a => a.blocks).length;
+  const nextAction = [...realOpen].filter(a => a.due).sort((a, b) => a.due.localeCompare(b.due))[0];
+  const openTodos = itemTodos.filter(t => !t.done);
+  const blockedTodos = openTodos.filter(t => t.status === 'Blocked').length;
+  const nextTodo = openTodos.filter(t => t.end).sort((a, b) => a.end.localeCompare(b.end))[0];
+  const stopRfis = pos.openRfis.filter(r => r.stopsWork).length;
+  const heldVcs = pos.openVcs.filter(pos.vcHold).length;
+  const nextRfi = pos.openRfis.filter(r => r.due).sort((a, b) => a.due.localeCompare(b.due))[0];
+  const liveDws = pos.dws.filter(x => !x.withdrawn);
+  const dwgCounts = {};
+  for (const x of liveDws) dwgCounts[x.status || 'No status'] = (dwgCounts[x.status || 'No status'] || 0) + 1;
+  const last = thread.at(-1);
+
+  const cards = {
+    thread: { count: thread.length, lines: last ? [last.text, `${fmtDay(last.at)}${last.meta ? ` · ${last.meta}` : ''}`] : ['Nothing logged yet'] },
+    actions: {
+      count: openActions.length, alert: overdueActions > 0 || blockingActions > 0,
+      lines: [
+        realOpen.length ? [plural(realOpen.length, 'open action'), overdueActions && `${overdueActions} overdue`, blockingActions && `${blockingActions} blocking`].filter(Boolean).join(' · ') : 'No open actions',
+        nextAction && `Next due ${fmtDay(nextAction.due)}: ${nextAction.title}`,
+        openActions.length - realOpen.length > 0 && plural(openActions.length - realOpen.length, 'note'),
+      ],
+    },
+    todos: {
+      count: openTodos.length, alert: blockedTodos > 0,
+      lines: [
+        openTodos.length ? [plural(openTodos.length, 'open to-do'), blockedTodos && `${blockedTodos} blocked`].filter(Boolean).join(' · ') : 'No open to-dos',
+        nextTodo && `Next end ${fmtDay(nextTodo.end)}: ${nextTodo.title}`,
+      ],
+    },
+    rfis: {
+      count: pos.openRfis.length + pos.openVcs.length, alert: stopRfis > 0 || heldVcs > 0,
+      lines: [
+        [pos.openRfis.length ? `${plural(pos.openRfis.length, 'open RFI')}${stopRfis ? ` · ${stopRfis} stop work` : ''}` : 'No open RFIs',
+          pos.openVcs.length ? `${plural(pos.openVcs.length, 'open variation')}${heldVcs ? ` · ${heldVcs} holding` : ''}` : 'no open variations'].join(' · '),
+        nextRfi && `Response due ${fmtDay(nextRfi.due)}: ${nextRfi.title || nextRfi.question || ''}`,
+      ],
+    },
+    drawings: {
+      count: liveDws.length,
+      lines: [liveDws.length ? Object.entries(dwgCounts).map(([k, n]) => `${n} ${k}`).join(' · ') : 'No drawings yet'],
+    },
+  };
 
   return (
     <section aria-label="Selected item" className="flex-1 min-w-0 w-full flex flex-col gap-6 scroll-mt-4">
@@ -271,13 +352,17 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
         </div>
       </div>
 
+      <ItemPosition itemId={item.id} d={d} lookups={lookups} parts={['status']} />
+
       <Section title="Blockers" count={summary.blockers.length}>
         <Blockers blockers={summary.blockers} />
       </Section>
 
-      <ItemThread item={item} d={d}>
-        <QuickAdd itemId={item.id} />
-      </ItemThread>
+      <QuickAdd itemId={item.id} />
+
+      <div className="flex flex-wrap gap-px bg-line border border-line">
+        {PEEKS.map(p => <PeekCard key={p.id} title={p.title} {...cards[p.id]} onOpen={() => openPeek(p.id)} />)}
+      </div>
 
       {!isCoord && (
         <Section title="Programme">
@@ -286,26 +371,39 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
         </Section>
       )}
 
-      <Section title="Actions & notes" count={openActions.length}
-        right={doneActions > 0 && <button type="button" onClick={() => setShowDoneActions(s => !s)} className="bg-transparent border-0 p-0 font-mono text-[11px] text-muted cursor-pointer hover:text-text-2 normal-case tracking-normal">{showDoneActions ? 'Hide' : 'Show'} {doneActions} closed</button>}>
-        {shown.length ? actionGroups.map(g => (
-          <AssigneeGroup key={g.key} label={g.label} count={g.rows.filter(a => !a.done).length}>
-            <ul className="m-0 p-0 list-none flex flex-col gap-3">{g.rows.map(a => <ActionRow key={a.id} a={a} itemId={item.id} lookups={lookups} today={today} team={d.all.team} suppliers={suppliers} />)}</ul>
-          </AssigneeGroup>
-        )) : <span className="text-[13px] text-muted">None</span>}
-      </Section>
+      {peek && (
+        <SidePeek title={PEEKS.find(p => p.id === peek).title} count={cards[peek].count} subtitle={item.title || 'Untitled'} onClose={closePeek}>
+          {peek === 'thread' && <ItemThread item={item} d={d} showTitle={false} />}
 
-      <Section title="Status, RFIs, variations, drawings">
-        <ItemPosition itemId={item.id} d={d} lookups={lookups} />
-      </Section>
+          {peek === 'actions' && (
+            <>
+              {doneActions > 0 && (
+                <button type="button" onClick={() => setShowDoneActions(s => !s)} className="self-start bg-transparent border-0 p-0 font-mono text-[12px] text-muted cursor-pointer hover:text-text-2">
+                  {showDoneActions ? 'Hide' : 'Show'} {doneActions} closed
+                </button>
+              )}
+              {shown.length ? actionGroups.map(g => (
+                <AssigneeGroup key={g.key} label={g.label} count={g.rows.filter(a => !a.done).length}>
+                  <ul className="m-0 p-0 list-none flex flex-col gap-3">{g.rows.map(a => <ActionRow key={a.id} a={a} itemId={item.id} lookups={lookups} today={today} team={d.all.team} suppliers={suppliers} />)}</ul>
+                </AssigneeGroup>
+              )) : <span className="text-[13px] text-muted">None open</span>}
+            </>
+          )}
 
-      <Section title="To-dos" count={itemTodos.filter(t => !t.done).length}>
-        {itemTodos.length ? todoGroups.map(g => (
-          <AssigneeGroup key={g.key} label={g.label} count={g.rows.filter(t => !t.done).length}>
-            <ul className="m-0 p-0 list-none flex flex-col gap-3">{g.rows.map(t => <TodoRow key={t.id} t={t} people={people} actions={d.all.actions} lookups={lookups} />)}</ul>
-          </AssigneeGroup>
-        )) : <span className="text-[13px] text-muted">None · use → Task on an action to add one</span>}
-      </Section>
+          {peek === 'todos' && (
+            itemTodos.length ? todoGroups.map(g => (
+              <AssigneeGroup key={g.key} label={g.label} count={g.rows.filter(t => !t.done).length}>
+                <ul className="m-0 p-0 list-none flex flex-col gap-3">{g.rows.map(t => <TodoRow key={t.id} t={t} people={people} actions={d.all.actions} lookups={lookups} />)}</ul>
+              </AssigneeGroup>
+            )) : <span className="text-[13px] text-muted">None · use → Task on an action to add one</span>
+          )}
+
+          {peek === 'rfis' && <ItemPosition itemId={item.id} d={d} lookups={lookups} parts={['rfis', 'vcs']} />}
+          {peek === 'drawings' && <ItemPosition itemId={item.id} d={d} lookups={lookups} parts={['drawings']} />}
+
+          {(peek === 'actions' || peek === 'thread') && <QuickAdd itemId={item.id} />}
+        </SidePeek>
+      )}
     </section>
   );
 }

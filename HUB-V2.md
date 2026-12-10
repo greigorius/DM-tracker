@@ -183,6 +183,15 @@ Every programme date in the Hub now comes from one place: the Programme Dates en
 ## Item thread (10 Dec 2026)
 Step 1 of the simplification plan (whiteboard "Axiom DL Hub — simplification plan"): the item's history as one chronological thread on Workspace → Items.
 - `hub-core/item-thread.js` merges, from the snapshots already loaded: submissions (submitted for QA, bounced, issued, graded / signed off; drawings issued together on one day make one entry), RFIs (raised, answered, closed), variations (raised, decided), actions and notes (created; closed on Closed On), Item Activity Log entries and meetings the item was discussed at. Oldest first, newest at the bottom.
-- `src/pages/items/ItemThread.jsx`: filter chips (All, Drawings, RFIs & variations, Actions & notes, Log & meetings), day headers, last 25 with Show earlier. Your notes and actions stand out; logged events sit quieter. The quick add moved under the thread as its composer. The panel's separate Activity section is gone (it's in the thread).
+- `src/pages/items/ItemThread.jsx`: filter chips (All, Drawings, RFIs & variations, Actions & notes, Log & meetings), day headers, last 25 with Show earlier. Your notes and actions stand out; logged events sit quieter. The panel's separate Activity section is gone (it's in the thread).
+- RFIs and submissions linked only through one of the item's drawings count as the item's, the same as Item Status's `linked()`.
 - Read-only: nothing new is written. Tests: `test/item-thread.test.js`.
 - Not yet in the thread: QA approvals with no issue date (Submissions has no approval date), RFI / variation status changes between raise and answer (no dates for them in the snapshots).
+
+## Item panel: summaries and side peeks (10 Dec 2026)
+The item panel was getting long, so the detail moved into side peeks.
+- Main page keeps: header and badges, Status / Ball in court / DT, Item status (rule, DT started, WO raised, Lock Status), Blockers, Quick add, Programme.
+- Five summary cards between Quick add and Programme, each opening a side peek: Log and activity (the thread), Actions & notes, To-dos, RFIs & variations, Drawings. A card's left edge turns red when something in it is overdue, blocking, stops work or is holding the item.
+- `SidePeek` (src/components/ui/SidePeek.jsx): slides in from the right, full width on a phone; Esc, Close or a click on the page closes it; one open at a time, closed when you pick another item.
+- `ItemPosition` takes `parts` (`status`, `rfis`, `vcs`, `drawings`; default all, so Triage and Status Review are unchanged).
+- The thread and actions peeks have the quick add at the bottom too.

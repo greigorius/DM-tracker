@@ -155,10 +155,15 @@ function meetingEvents(rows) {
 export function itemThread(itemId, snaps = {}, personName = () => '') {
   const live = rows => (rows || []).filter(r => !r.archived && on(r.itemIds, itemId));
   const drawings = new Map((snaps.drawings || []).map(d => [bare(d.id), d.title]));
+  // RFIs and submissions on one of the item's drawings belong to the item too
+  const itemDwgs = new Set((snaps.drawings || []).filter(d => !d.archived && on(d.itemIds, itemId)).map(d => bare(d.id)));
+  const viaDrawing = r => !r.archived && (on(r.itemIds, itemId) || (r.drawingIds || []).some(x => itemDwgs.has(bare(x))));
+  const rfis = (snaps.rfis || []).filter(viaDrawing);
+  const subs = (snaps.submissions || []).filter(viaDrawing);
   const drawingNo = id => drawings.get(bare(id)) || null;
   const entries = [
-    ...submissionEvents(live(snaps.submissions), drawingNo, personName),
-    ...rfiEvents(live(snaps.rfis)),
+    ...submissionEvents(subs, drawingNo, personName),
+    ...rfiEvents(rfis),
     ...variationEvents(live(snaps.variations)),
     ...actionEvents(live(snaps.actions), personName),
     ...activityEvents(live(snaps.activity)),

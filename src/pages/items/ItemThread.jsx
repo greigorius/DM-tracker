@@ -39,7 +39,7 @@ function Entry({ e }) {
   );
 }
 
-export function ItemThread({ item, d, children }) {
+export function ItemThread({ item, d, children, showTitle = true }) {
   const [group, setGroup] = useState('all');
   const [limit, setLimit] = useState(PAGE);
   const all = useMemo(() => itemThread(item.id, d.all, d.personName), [item.id, d.all, d.personName]);
@@ -59,7 +59,7 @@ export function ItemThread({ item, d, children }) {
   return (
     <section aria-label="Thread" className="flex flex-col gap-2.5">
       <h3 className="m-0 flex flex-wrap items-center justify-between gap-3 section-label text-[11px] font-normal">
-        <span>Thread<span className="text-muted"> · {all.length}</span></span>
+        {showTitle && <span>Thread<span className="text-muted"> · {all.length}</span></span>}
         <span role="radiogroup" aria-label="Show" className="flex flex-wrap">
           {THREAD_GROUPS.map(g => (
             <button key={g.id} type="button" role="radio" aria-checked={group === g.id} onClick={() => { setGroup(g.id); setLimit(PAGE); }}
