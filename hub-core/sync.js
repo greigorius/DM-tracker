@@ -150,6 +150,14 @@ export async function runSync({ budgetMs = 22_000, forceFull = false, allowFull 
     catch (err) { console.error('[sync] item BIC:', err.message); bic = { error: err.message }; }
   }
 
+  // DT task / action due dates from the programme (hub-core/due-dates.js). Only writes when DT_DUE_AUTO=on.
+  let due = null;
+  const { dueMode, applyDue } = await import('./due-dates-sync.js');
+  if (dueMode() === 'on' && Date.now() < deadline) {
+    try { due = await applyDue({ deadline, max: 40 }); }
+    catch (err) { console.error('[sync] due dates:', err.message); due = { error: err.message }; }
+  }
+
   // Derived Item Status (hub-core/item-status.js). Only writes when ITEM_STATUS_AUTO=on.
   let status = null;
   const { statusMode, applyStatus } = await import('./item-status-sync.js');
@@ -184,6 +192,7 @@ export async function runSync({ budgetMs = 22_000, forceFull = false, allowFull 
   meta.syncedAt = new Date().toISOString();
   meta.lastRun = { at: meta.syncedAt, ms: Date.now() - t0, results, skipped, needsFull,
     ...(bic && { bic: { written: bic.done?.length || 0, failed: bic.failed?.length || 0, remaining: bic.remaining, error: bic.error } }),
+    ...(due && { due: { written: due.done?.length || 0, failed: due.failed?.length || 0, remaining: due.remaining, error: due.error } }),
     ...(status && { status: { written: status.done?.length || 0, failed: status.failed?.length || 0, remaining: status.remaining, error: status.error } }),
     ...(reissue && (reissue.done?.length || reissue.error) && { reissue: { cleared: reissue.done?.map(d => d.title), error: reissue.error } }),
     ...(forecasts && { forecasts: { written: forecasts.done?.length || 0, failed: forecasts.failed?.length || 0, remaining: forecasts.remaining, error: forecasts.error } }),

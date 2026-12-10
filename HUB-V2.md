@@ -179,3 +179,12 @@ Every programme date in the Hub now comes from one place: the Programme Dates en
 - Team page (Workspace → Team): **Open items** first, sorted by next submission (earliest unissued / reissue submission across tracks, `nextSubmission` in dates-view.js; passed = red "late"); **Closed · design complete** (In Production and beyond, `DESIGN_CLOSED`) collapsed at the bottom. Omitted items aren't listed.
 - DT email: **Your items** table first (`dtItemsFor` in team.js): open items with DT start / DT delivery of current and upcoming stages only. Tasks and actions on closed items are left out. The **Programme changes** block was removed from the email (8 Dec).
 
+
+## DT due dates from the programme (10 Dec 2026)
+
+Open To Do tasks assigned to a DT (Team role DT) and open actions with Ball in Court DT, on open items other than the project's Design Coordination item, are due on the item's **next DT delivery**: the DT delivery date of the stage whose submission is next (Programme Dates forecast, `nextDtDelivery` in `hub-core/due-dates.js`).
+
+- New **Programme Due** date on To Do and Actions & Info records the date the Hub last set. While the due date (To Do *End Date (Manual)*, action *Due*) still equals it, the Hub moves it with the programme. A different date was set by hand and is left alone; clearing the due date hands it back.
+- **Triage → Due dates** previews every change (blank, programme moved, already matches) and the hand-set ones, with Apply all / Apply selected.
+- `DT_DUE_AUTO=dry` (default) only previews; `DT_DUE_AUTO=on` makes every sync apply them (40 per run), so a newly assigned DT task gets its date within a sync.
+- Routes `GET /api/due-dates/plan`, `POST /api/due-dates/apply {keys: ["todo:<id>", "actions:<id>"]}`. MAPPER_VERSION 21 (Programme Due).
