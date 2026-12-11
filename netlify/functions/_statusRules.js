@@ -8,6 +8,8 @@
  *    Design Complete / Omitted. Omitted is only ever set by hand.
  *  - An item is Blocked by an open pausing variation or a stop-work RFI, using the same
  *    hold rule as the Scheduling Tool. An RFI only blocks when Stops Work is ticked.
+ *  - An open action (Actions & Info) with Blocks Item ticked also blocks its items until
+ *    it is checked off.
  *  - A drawing whose latest submission has Blocked ticked in Drawing Flow is On Hold, and
  *    work stops on its item. A stop-work RFI linked only to a drawing also blocks that item.
  *  - To proceed at risk while a variation is open, the DM ticks Lock Status on the item
@@ -61,6 +63,12 @@ export function rfiHolds(r, today) {
   if (!end && r.status === 'Closed') return false
   return activeOn(start, end, today)
 }
+
+/**
+ * Blocking action: Blocks Item ticked and not yet checked off.
+ * a: { blocks, done }
+ */
+export const actionHolds = (a) => !!a.blocks && !a.done
 
 /** Open RFI waiting on a supplier. */
 export const supplierRfiOpen = (r) => r.tbc === 'Supplier' && (r.status === 'Raise' || r.status === 'Open')
@@ -187,6 +195,6 @@ export function itemStatus(item, drawings, held) {
   }
 
   // A hold interrupts any stage before Design Complete.
-  if (held && base.status !== ITEM.COMPLETE) return { status: ITEM.BLOCKED, reason: 'On hold: open pausing variation or stop-work RFI' }
+  if (held && base.status !== ITEM.COMPLETE) return { status: ITEM.BLOCKED, reason: 'On hold: open pausing variation, stop-work RFI or blocking action' }
   return base
 }

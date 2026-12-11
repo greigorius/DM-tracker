@@ -3,7 +3,7 @@
  * every Item Status and Drawing Status, and (outside dry runs) writes the changes.
  */
 import { queryAll, fetchNotion, notionHeaders } from './_helpers.js'
-import { variationHolds, rfiHolds, drawingStatus, itemStatus, latestSubmission, cleanId } from './_statusRules.js'
+import { variationHolds, rfiHolds, actionHolds, drawingStatus, itemStatus, latestSubmission, cleanId } from './_statusRules.js'
 
 const NOTION_API = 'https://api.notion.com/v1'
 const DB = {
@@ -12,6 +12,7 @@ const DB = {
   submissions: () => process.env.NOTION_DB_SUBMISSIONS || '36f210e4582e8035baaeee8d16b11d4e',
   rfis:        () => process.env.NOTION_DB_RFIS        || '22d210e4582e80189f63f2cee93be4b3',
   variations:  () => process.env.NOTION_DB_VARIATIONS  || '22d210e4582e81359357c8ce288be096',
+  actions:     () => process.env.NOTION_DB_ACTIONS     || '366210e4582e80888df0d1efa95276e4',
 }
 
 const sel   = (p, k) => p[k]?.select?.name ?? null
@@ -35,7 +36,7 @@ async function pool(items, limit, fn) {
 }
 
 async function loadSources() {
-  const [subs, rfis, vars] = await Promise.all([
+  const [subs, rfis, vars, acts] = await Promise.all([
     queryAll(DB.submissions(), null),
     // Notion allows filters nested two levels deep, so the supplier case is spelt out per status.
     queryAll(DB.rfis(), { or: [
@@ -44,6 +45,7 @@ async function loadSources() {
         { property: 'TBC by', select: { equals: 'Supplier' } }, { property: 'RFI Status', select: { equals: s } }] })),
     ] }),
     queryAll(DB.variations(), { property: 'Change Request Date', date: { is_not_empty: true } }),
+    queryAll(DB.actions(), { and: [{ property: 'Blocks Item', checkbox: { equals: true } }, { property: 'Checked', checkbox: { equals: false } }] }),
   ])
   return {
     submissions: subs.map((pg) => { const p = pg.properties
@@ -60,6 +62,10 @@ async function loadSources() {
     variations: vars.map((pg) => { const p = pg.properties
       return { id: cleanId(pg.id), url: pg.url, name: pageTitle(p), items: rel(p, 'Items'), type: sel(p, 'Variation Type'), override: sel(p, 'Pause Override'),
         status: sel(p, 'Variation Status'), requestDate: date(p, 'Change Request Date'), decisionDate: date(p, 'Decision Date') } }),
+    actions: acts.map((pg) => { const p = pg.properties
+      return { id: cleanId(pg.id), url: pg.url, name: pageTitle(p), items: rel(p, 'Items'),
+        blocks: !!p['Blocks Item']?.checkbox, done: !!p['Checked']?.checkbox,
+        since: date(p, 'Received') || (pg.created_time || '').slice(0, 10) } }),
   }
 }
 
@@ -106,6 +112,8 @@ export async function computeStatuses(opts = {}) {
   }
   for (const v of src.variations) if (variationHolds(v, today)) v.items.forEach((i) => hold(i,
     { kind: 'Variation', name: v.name, url: v.url, since: v.requestDate, status: v.status, type: v.type }))
+  for (const a of src.actions) if (actionHolds(a)) a.items.forEach((i) => hold(i,
+    { kind: 'Action', name: `Action: ${a.name}`, url: a.url, since: a.since }))
   for (const s of src.submissions) if (s.blocked && !s.drawing && s.item) hold(s.item,
     { kind: 'Drawing Flow', name: `${s.name} (blocked submission)`, url: s.url, since: s.submitted })
   for (const r of src.rfis) {
