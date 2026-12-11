@@ -3,6 +3,9 @@
 // The server stops after ~8 s and reports what's left; the browser calls again until
 // nothing remains (rows already on the new baseline drop out of the plan, so a repeat
 // call is safe). Each item gets one Activity entry (tag #baseline) once all its rows are in.
+// Netlify cuts a request at 10 s, so writes stop at the deadline (6 s) and everything after
+// (snapshot patch, activity entries) fits in the time left; the activity snapshot is left to
+// the next sync rather than read and rewritten here.
 
 import { DATA_SOURCES, snapKey, GAP_MS } from '../config.js';
 import { getHubStore } from '../store.js';
@@ -18,11 +21,11 @@ const bad = (msg, status = 400) => Object.assign(new Error(msg), { status });
 const text = s => [{ type: 'text', text: { content: String(s).slice(0, 1990) } }];
 const dm = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '—');
 
-export async function issueBaseline({ itemIds, ref = '', deadline = Date.now() + 8000 } = {}) {
+export async function issueBaseline({ itemIds, ref = '', deadline = Date.now() + 6000 } = {}) {
   if (!Array.isArray(itemIds) || !itemIds.length) throw bad('itemIds is required');
   const store = await getHubStore();
   const snaps = {};
-  for (const db of ['tasks', 'drawings', 'variations', 'rfis', 'projects', 'programme', 'activity']) snaps[db] = (await readSnapshot(store, db)).rows;
+  for (const db of ['tasks', 'drawings', 'variations', 'rfis', 'projects', 'programme']) snaps[db] = (await readSnapshot(store, db)).rows;
   const wanted = new Set(itemIds);
   const tasks = snaps.tasks.filter(t => wanted.has(t.id) && !t.archived);
   const today = londonToday();
@@ -50,7 +53,7 @@ export async function issueBaseline({ itemIds, ref = '', deadline = Date.now() +
   const activity = [];
   const left = new Set(plan.writes.filter(w => !written.has(w.rowId)).map(w => w.itemId));
   for (const [itemId, ws] of doneByItem) {
-    if (left.has(itemId) || Date.now() > deadline + 4000) continue;
+    if (left.has(itemId) || Date.now() > deadline + 1500) continue;
     const detail = ws.map(w => `${w.track ? `[${w.track}] ` : ''}${w.stage}: ${dm(w.from)} → ${dm(w.to)}`).join('\n');
     try {
       const page = await withRetry(() => notion().pages.create({
@@ -68,13 +71,6 @@ export async function issueBaseline({ itemIds, ref = '', deadline = Date.now() +
       activity.push(mapPage('activity', page));
     } catch (err) { console.error('[baseline] activity entry not written:', err.message); }
     await sleep(GAP_MS);
-  }
-  if (activity.length) {
-    try {
-      const snap = await readSnapshot(store, 'activity');
-      const ids = new Set(activity.map(a => a.id));
-      await store.setJSON(snapKey('activity'), { ...snap, rows: [...snap.rows.filter(r => !ids.has(r.id)), ...activity] });
-    } catch (err) { console.error('[hub-store] could not patch activity snapshot:', err.message); }
   }
   return {
     ref: plan.ref, rows: [...written.values()], activity, failed,
