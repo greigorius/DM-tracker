@@ -14,7 +14,7 @@ import { londonToday } from './derive.js';
 import { statusPlan } from './item-status.js';
 
 export const statusMode = () => (process.env.ITEM_STATUS_AUTO || 'dry').toLowerCase();
-const DBS = ['tasks', 'drawings', 'submissions', 'rfis', 'variations', 'projects'];
+const DBS = ['tasks', 'drawings', 'submissions', 'rfis', 'variations', 'projects', 'actions'];
 
 async function loadSnaps(store) {
   const rows = await Promise.all(DBS.map(db => readSnapshot(store, db)));

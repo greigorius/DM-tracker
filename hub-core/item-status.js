@@ -19,7 +19,7 @@
 // stop-work RFI between Date Raised and Date Responded/Closed (on the item or one
 // of its drawings), or a submission ticked Blocked in Drawing Flow.
 
-import { variationHolds, rfiHolds, drawingStatus, itemStatus, latestSubmission, cleanId, ITEM } from '../netlify/functions/_statusRules.js';
+import { variationHolds, rfiHolds, actionHolds, drawingStatus, itemStatus, latestSubmission, cleanId, ITEM } from '../netlify/functions/_statusRules.js';
 
 export { ITEM };
 export const ITEM_STATUS_OPTIONS = Object.values(ITEM);
@@ -30,7 +30,7 @@ const live = r => r && !r.archived && !r.withdrawn;
 const rfiName = r => `${r.number != null ? `RFI ${r.number}: ` : ''}${r.title || 'Untitled RFI'}`;
 
 /**
- * snaps: { tasks, drawings, submissions, rfis, variations } snapshot rows.
+ * snaps: { tasks, drawings, submissions, rfis, variations, actions } snapshot rows.
  * Returns { today, items, drawings } in the same shape as computeStatuses(),
  * plus pageId (the dashed Notion id) on every row.
  */
@@ -65,6 +65,8 @@ export function deriveStatuses(snaps, today) {
   };
   for (const v of vars) if (variationHolds(v, today)) v.items.forEach(i => hold(i,
     { kind: 'Variation', db: 'variations', id: v.pageId, name: [v.code, v.name].filter(Boolean).join(' '), url: v.url, since: v.requestDate, status: v.status, type: v.type }));
+  for (const a of (snaps.actions || []).filter(live)) if (actionHolds(a)) (a.itemIds || []).map(c).forEach(i => hold(i,
+    { kind: 'Action', db: 'actions', id: a.id, name: `Action: ${a.title || 'Untitled action'}`, url: a.url, since: a.received || (a.createdAt || '').slice(0, 10) }));
   for (const s of subs) if (s.blocked && !s.drawing && s.item) hold(s.item,
     { kind: 'Drawing Flow', db: 'submissions', id: s.pageId, name: `${s.name} (blocked submission)`, url: s.url, since: s.submitted });
   for (const r of rfis) {
