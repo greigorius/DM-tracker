@@ -62,9 +62,17 @@ export function useIssueBaseline() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ itemIds, ref, onProgress }) => {
-      let done = 0, failed = [], refUsed = ref;
-      for (let round = 0; round < 40; round++) {
-        const r = await api('/api/programme/baseline', { method: 'POST', body: { itemIds, ref } });
+      let done = 0, failed = [], refUsed = ref, drops = 0;
+      for (let round = 0; round < 60; round++) {
+        let r;
+        try { r = await api('/api/programme/baseline', { method: 'POST', body: { itemIds, ref } }); }
+        catch (e) {
+          // A dropped connection ("Load failed" / "Failed to fetch"): rows already written drop out of
+          // the plan, so asking again carries on where it stopped
+          if (e.status || ++drops > 3) throw e;
+          await new Promise(res => setTimeout(res, 1500));
+          continue;
+        }
         refUsed = r.ref;
         done += r.done; failed = [...failed, ...r.failed];
         if (r.rows?.length) {
