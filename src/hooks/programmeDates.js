@@ -56,3 +56,29 @@ export function useApplyItemProgramme() {
     },
   });
 }
+
+/** Issue Baseline for a set of items: calls until every row is written (the server stops after ~8 s). */
+export function useIssueBaseline() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ itemIds, ref, onProgress }) => {
+      let done = 0, failed = [], refUsed = ref;
+      for (let round = 0; round < 40; round++) {
+        const r = await api('/api/programme/baseline', { method: 'POST', body: { itemIds, ref } });
+        refUsed = r.ref;
+        done += r.done; failed = [...failed, ...r.failed];
+        if (r.rows?.length) {
+          const byId = new Map(r.rows.map(x => [x.id, x]));
+          qc.setQueryData(keys.snapshot('programme'), old => old && ({ ...old, rows: old.rows.map(x => byId.get(x.id) || x) }));
+        }
+        if (r.activity?.length) {
+          const ids = new Set(r.activity.map(a => a.id));
+          qc.setQueryData(keys.snapshot('activity'), old => old && ({ ...old, rows: [...old.rows.filter(x => !ids.has(x.id)), ...r.activity] }));
+        }
+        onProgress?.(done, r.remaining);
+        if (!r.remaining || !r.done) break;
+      }
+      return { done, failed, ref: refUsed };
+    },
+  });
+}
