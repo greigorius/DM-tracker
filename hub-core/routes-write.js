@@ -6,7 +6,7 @@ import { previewTeamEmails, sendTeamEmails } from './team-email.js';
 import { getBicPlan, applyBic } from './item-bic-sync.js';
 import { getDuePlan, applyDue } from './due-dates-sync.js';
 import { getStatusPlan, applyStatus } from './item-status-sync.js';
-import { getProgrammePlan, applyProgramme, updateProgrammeItem, updateProgrammeProject } from './programme/sync.js';
+import { updateProgrammeItem, updateProgrammeProject } from './programme/sync.js';
 import { applyItemProgramme, previewItemProgramme } from './programme/dates-write.js';
 
 export const writeRoutes = [
@@ -37,8 +37,6 @@ export const writeRoutes = [
   ['GET', /^\/api\/item-status\/plan\/?$/, () => getStatusPlan()],
   ['POST', /^\/api\/item-status\/apply\/?$/, ({ body }) => applyStatus({ ids: body?.ids, deadline: Date.now() + 8000 })],
   // Programme (Scheduling Tool engine): Adj dates to write, apply, and item / project inputs
-  ['GET', /^\/api\/programme\/plan\/?$/, ({ query }) => getProgrammePlan({ projectId: query.get('project') || null })],
-  ['POST', /^\/api\/programme\/apply\/?$/, ({ body }) => applyProgramme({ ids: body?.ids, projectId: body?.projectId || null, deadline: Date.now() + 8000 })],
   ['PATCH', /^\/api\/programme\/items\/([^/]+)\/?$/, ({ body, params }) => updateProgrammeItem(params[0], body)],
   ['PATCH', /^\/api\/programme\/projects\/([^/]+)\/?$/, ({ body, params }) => updateProgrammeProject(params[0], body)],
   // Programme Dates (new engine): Items page editor — preview and apply one item's draft

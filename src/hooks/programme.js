@@ -4,7 +4,7 @@
 // Writes go through /api/programme/*.
 
 import { useMemo } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api.js';
 import { keys, useSnapshots, useBootstrap } from './hub.js';
 import { programmeContext } from '../../hub-core/programme/item-forecast.js';
@@ -29,28 +29,8 @@ export function useProgramme(projectId) {
   return { items, today, data, live, ctx, isPending: snaps.isPending, isFetching: snaps.isFetching, error: snaps.error };
 }
 
-export function useProgrammePlan(projectId, enabled = true) {
-  return useQuery({
-    queryKey: ['programme-plan', projectId || 'all'],
-    queryFn: ({ signal }) => api(`/api/programme/plan${projectId ? `?project=${projectId}` : ''}`, { signal }),
-    enabled,
-    staleTime: 15_000,
-  });
-}
-
 function replaceRow(qc, db, row) {
   qc.setQueryData(keys.snapshot(db), old => old && ({ ...old, rows: old.rows.map(r => (r.id === row.id ? row : r)) }));
-}
-
-export function useApplyProgramme() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ ids, projectId }) => api('/api/programme/apply', { method: 'POST', body: { ids, projectId } }),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: keys.snapshot('tasks') });
-      qc.invalidateQueries({ queryKey: ['programme-plan'] });
-    },
-  });
 }
 
 // Item inputs: manual DT Start, Reissue Reason, Programme-driven, Date of Instruction.
@@ -67,7 +47,6 @@ export function useUpdateProgrammeItem() {
     },
     onError: (_e, _v, ctx) => { if (ctx?.prev) qc.setQueryData(keys.snapshot('tasks'), ctx.prev); },
     onSuccess: ({ row }) => replaceRow(qc, 'tasks', row),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['programme-plan'] }),
   });
 }
 
@@ -93,9 +72,6 @@ export function useUpdateProgrammeProject() {
   return useMutation({
     mutationFn: ({ id, periods, minimums }) => api(`/api/programme/projects/${id}`, { method: 'PATCH', body: { periods, minimums } }),
     onSuccess: ({ row }) => replaceRow(qc, 'projects', row),
-    onSettled: () => {
-      qc.invalidateQueries({ queryKey: keys.snapshot('tasks') });
-      qc.invalidateQueries({ queryKey: ['programme-plan'] });
-    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.snapshot('tasks') }),
   });
 }

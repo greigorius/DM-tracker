@@ -135,7 +135,7 @@ export function TimelineReport({ rows, stages, today, projectTitle, clientName, 
       </table>
       <div className="tr-foot">
         <span>Actual dates upright · planned dates in italics · late in red · A/B/C grade · ✓ approved · R = reissue pending</span>
-        <span>A stage is dated when every drawing has gone out (the last date); forecasts are the Scheduling Tool's Adj dates</span>
+        <span>A stage is dated when every drawing has gone out (the last date); forecasts are the Programme Dates forecast (as on Workspace → Items)</span>
       </div>
     </div>,
     document.body,
