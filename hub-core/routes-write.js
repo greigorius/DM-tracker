@@ -8,6 +8,7 @@ import { getDuePlan, applyDue } from './due-dates-sync.js';
 import { getStatusPlan, applyStatus } from './item-status-sync.js';
 import { getProgrammePlan, applyProgramme, updateProgrammeItem, updateProgrammeProject } from './programme/sync.js';
 import { applyItemProgramme, previewItemProgramme } from './programme/dates-write.js';
+import { issueBaseline } from './programme/baseline-write.js';
 
 export const writeRoutes = [
   ['POST', /^\/api\/actions\/?$/, ({ body }) => createAction(body)],
@@ -44,6 +45,8 @@ export const writeRoutes = [
   // Programme Dates (new engine): Items page editor — preview and apply one item's draft
   ['POST', /^\/api\/programme\/dates\/items\/([^/]+)\/preview\/?$/, ({ body, params }) => previewItemProgramme(params[0], body)],
   ['POST', /^\/api\/programme\/dates\/items\/([^/]+)\/?$/, ({ body, params }) => applyItemProgramme(params[0], body)],
+  // Issue Baseline (Workspace › Items): the dates shown become the baseline; loops until remaining = 0
+  ['POST', /^\/api\/programme\/baseline\/?$/, ({ body }) => issueBaseline({ itemIds: body?.itemIds, ref: body?.ref, deadline: Date.now() + 8000 })],
   // Interactive refresh: incremental only, short budget. Full rebuilds run in the background function.
   // DBs that need a full rebuild (first deploy, mapper change) are handed to the background job.
   ['POST', /^\/api\/sync-now\/?$/, async ({ query }) => {
