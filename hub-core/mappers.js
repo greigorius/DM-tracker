@@ -299,6 +299,7 @@ export const mappers = {
     closedOn: day(v(page, 'Closed On')),
     forTaskIds: ids(page, 'For Task'), // chase action holding up a To Do
     meetingIds: ids(page, 'Meeting'),
+    programmeDue: day(v(page, 'Programme Due')), // due date the Hub last set from the programme
   }),
 
   todo: page => ({
@@ -320,6 +321,7 @@ export const mappers = {
     vcIds: ids(page, 'Related Variation'),
     actionIds: ids(page, 'From Action'),
     waitingIds: ids(page, 'Waiting On'), // open chase actions holding this task up
+    programmeDue: day(v(page, 'Programme Due')), // end date the Hub last set from the programme
   }),
 
   projects: page => ({

@@ -195,3 +195,12 @@ The item panel was getting long, so the detail moved into side peeks.
 - `SidePeek` (src/components/ui/SidePeek.jsx): slides in from the right, full width on a phone; Esc, Close or a click on the page closes it; one open at a time, closed when you pick another item.
 - `ItemPosition` takes `parts` (`status`, `rfis`, `vcs`, `drawings`; default all, so Triage and Status Review are unchanged).
 - The thread and actions peeks have the quick add at the bottom too.
+
+## DT due dates from the programme (10 Dec 2026)
+
+Open To Do tasks assigned to a DT (Team role DT) and open actions with Ball in Court DT, on open items other than the project's Design Coordination item, are due on the item's **next DT delivery**: the DT delivery date of the stage whose submission is next (Programme Dates forecast, `nextDtDelivery` in `hub-core/due-dates.js`).
+
+- New **Programme Due** date on To Do and Actions & Info records the date the Hub last set. While the due date (To Do *End Date (Manual)*, action *Due*) still equals it, the Hub moves it with the programme. A different date was set by hand and is left alone; clearing the due date hands it back.
+- **Triage → Due dates** previews every change (blank, programme moved, already matches) and the hand-set ones, with Apply all / Apply selected.
+- `DT_DUE_AUTO=dry` (default) only previews; `DT_DUE_AUTO=on` makes every sync apply them (40 per run), so a newly assigned DT task gets its date within a sync.
+- Routes `GET /api/due-dates/plan`, `POST /api/due-dates/apply {keys: ["todo:<id>", "actions:<id>"]}`. MAPPER_VERSION 21 (Programme Due).
