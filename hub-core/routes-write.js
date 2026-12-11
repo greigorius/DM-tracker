@@ -4,6 +4,7 @@ import { runSync, triggerFullRebuild } from './sync.js';
 import { getViews, saveViews } from './views.js';
 import { previewTeamEmails, sendTeamEmails } from './team-email.js';
 import { getBicPlan, applyBic } from './item-bic-sync.js';
+import { getDuePlan, applyDue } from './due-dates-sync.js';
 import { getStatusPlan, applyStatus } from './item-status-sync.js';
 import { getProgrammePlan, applyProgramme, updateProgrammeItem, updateProgrammeProject } from './programme/sync.js';
 import { applyItemProgramme, previewItemProgramme } from './programme/dates-write.js';
@@ -29,6 +30,8 @@ export const writeRoutes = [
   ['POST', /^\/api\/team\/email\/preview\/?$/, ({ body }) => previewTeamEmails(body)],
   ['POST', /^\/api\/team\/email\/send\/?$/, ({ body }) => sendTeamEmails(body)],
   ['GET', /^\/api\/item-bic\/plan\/?$/, () => getBicPlan()],
+  ['GET', /^\/api\/due-dates\/plan\/?$/, () => getDuePlan()],
+  ['POST', /^\/api\/due-dates\/apply\/?$/, ({ body }) => applyDue({ keys: body?.keys, deadline: Date.now() + 8000 })],
   ['POST', /^\/api\/item-bic\/apply\/?$/, ({ body }) => applyBic({ ids: body?.ids, deadline: Date.now() + 8000 })],
   // Derived Item Status (same rules as the item-status functions): review and apply from Triage
   ['GET', /^\/api\/item-status\/plan\/?$/, () => getStatusPlan()],

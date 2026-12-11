@@ -5,3 +5,4 @@ export { AppHeader, PageShell, LogoMark, timeAgo } from './AppHeader.jsx';
 export { HubNav, NAV } from './HubNav.jsx';
 export { CountCard, ToolTile } from './cards.jsx';
 export { ToastProvider, useToast } from './Toast.jsx';
+export { SidePeek } from './SidePeek.jsx';

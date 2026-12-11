@@ -120,7 +120,9 @@ function Withdraw({ x, t, onSave }) {
 }
 
 /** The full position, with trigger fields. */
-export function ItemPosition({ itemId, d, lookups = {} }) {
+// parts: which sections to show — 'status', 'rfis', 'vcs', 'drawings' (default all)
+export function ItemPosition({ itemId, d, lookups = {}, parts = ['status', 'rfis', 'vcs', 'drawings'] }) {
+  const show = k => parts.includes(k);
   const m = statusModel(d);
   const save = useSave('tasks');
   const saveDwg = useSave('drawings');
@@ -141,7 +143,7 @@ export function ItemPosition({ itemId, d, lookups = {} }) {
   };
   return (
     <div className="flex flex-col gap-4 py-1">
-      <Section title="Item status">
+      {show('status') && <Section title="Item status">
         <span className="flex flex-wrap items-center gap-2 text-[13px]">
           {it && <Move from={it.current} to={it.locked ? it.current : it.proposed} />}
           <span className="text-muted">{it?.reason}</span>
@@ -152,14 +154,14 @@ export function ItemPosition({ itemId, d, lookups = {} }) {
           {!row.dates?.woRaised && <Mini onClick={() => save(row.id, { woRaised: t })}>Today</Mini>}
           <Check label="Lock Status" checked={row.lockStatus} onChange={v => save(row.id, { lockStatus: v })} />
         </span>
-      </Section>
-      <Section title={`RFIs${closedRfis ? ` · ${closedRfis} closed not shown` : ''}`} empty={!l.openRfis.length}>
+      </Section>}
+      {show('rfis') && <Section title={`RFIs${closedRfis ? ` · ${closedRfis} closed not shown` : ''}`} empty={!l.openRfis.length}>
         <ul className="m-0 p-0 list-none flex flex-col gap-2">{l.openRfis.map(r => <RfiLine key={r.id} r={r} holding={l.rfiHold(r)} lookups={lookups} t={t} />)}</ul>
-      </Section>
-      <Section title={`Variations${decidedVcs ? ` · ${decidedVcs} decided not shown` : ''}`} empty={!l.openVcs.length}>
+      </Section>}
+      {show('vcs') && <Section title={`Variations${decidedVcs ? ` · ${decidedVcs} decided not shown` : ''}`} empty={!l.openVcs.length}>
         <ul className="m-0 p-0 list-none flex flex-col gap-2">{l.openVcs.map(v => <VcLine key={v.id} v={v} holding={l.vcHold(v)} lookups={lookups} t={t} />)}</ul>
-      </Section>
-      <Section title="Drawings (status set by Drawing Flow; pick the DT drawing each one)" empty={!l.dws.length}>
+      </Section>}
+      {show('drawings') && <Section title="Drawings (status set by Drawing Flow; pick the DT drawing each one)" empty={!l.dws.length}>
         <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
           {l.dws.filter(x => !x.withdrawn).map(x => {
             const r = ruled.get(bare(x.id));
@@ -195,7 +197,7 @@ export function ItemPosition({ itemId, d, lookups = {} }) {
             </ul>
           </details>
         )}
-      </Section>
+      </Section>}
     </div>
   );
 }

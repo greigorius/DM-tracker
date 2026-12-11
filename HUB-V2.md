@@ -179,3 +179,28 @@ Every programme date in the Hub now comes from one place: the Programme Dates en
 - Team page (Workspace → Team): **Open items** first, sorted by next submission (earliest unissued / reissue submission across tracks, `nextSubmission` in dates-view.js; passed = red "late"); **Closed · design complete** (In Production and beyond, `DESIGN_CLOSED`) collapsed at the bottom. Omitted items aren't listed.
 - DT email: **Your items** table first (`dtItemsFor` in team.js): open items with DT start / DT delivery of current and upcoming stages only. Tasks and actions on closed items are left out. The **Programme changes** block was removed from the email (8 Dec).
 
+
+## Item thread (10 Dec 2026)
+Step 1 of the simplification plan (whiteboard "Axiom DL Hub — simplification plan"): the item's history as one chronological thread on Workspace → Items.
+- `hub-core/item-thread.js` merges, from the snapshots already loaded: submissions (submitted for QA, bounced, issued, graded / signed off; drawings issued together on one day make one entry), RFIs (raised, answered, closed), variations (raised, decided), actions and notes (created; closed on Closed On), Item Activity Log entries and meetings the item was discussed at. Oldest first, newest at the bottom.
+- `src/pages/items/ItemThread.jsx`: filter chips (All, Drawings, RFIs & variations, Actions & notes, Log & meetings), day headers, last 25 with Show earlier. Your notes and actions stand out; logged events sit quieter. The panel's separate Activity section is gone (it's in the thread).
+- RFIs and submissions linked only through one of the item's drawings count as the item's, the same as Item Status's `linked()`.
+- Read-only: nothing new is written. Tests: `test/item-thread.test.js`.
+- Not yet in the thread: QA approvals with no issue date (Submissions has no approval date), RFI / variation status changes between raise and answer (no dates for them in the snapshots).
+
+## Item panel: summaries and side peeks (10 Dec 2026)
+The item panel was getting long, so the detail moved into side peeks.
+- Main page keeps: header and badges, Status / Ball in court / DT, Item status (rule, DT started, WO raised, Lock Status), Blockers, Quick add, Programme.
+- Five summary cards between Quick add and Programme, each opening a side peek: Log and activity (the thread), Actions & notes, To-dos, RFIs & variations, Drawings. A card's left edge turns red when something in it is overdue, blocking, stops work or is holding the item.
+- `SidePeek` (src/components/ui/SidePeek.jsx): slides in from the right, full width on a phone; Esc, Close or a click on the page closes it; one open at a time, closed when you pick another item.
+- `ItemPosition` takes `parts` (`status`, `rfis`, `vcs`, `drawings`; default all, so Triage and Status Review are unchanged).
+- The thread and actions peeks have the quick add at the bottom too.
+
+## DT due dates from the programme (10 Dec 2026)
+
+Open To Do tasks assigned to a DT (Team role DT) and open actions with Ball in Court DT, on open items other than the project's Design Coordination item, are due on the item's **next DT delivery**: the DT delivery date of the stage whose submission is next (Programme Dates forecast, `nextDtDelivery` in `hub-core/due-dates.js`).
+
+- New **Programme Due** date on To Do and Actions & Info records the date the Hub last set. While the due date (To Do *End Date (Manual)*, action *Due*) still equals it, the Hub moves it with the programme. A different date was set by hand and is left alone; clearing the due date hands it back.
+- **Triage → Due dates** previews every change (blank, programme moved, already matches) and the hand-set ones, with Apply all / Apply selected.
+- `DT_DUE_AUTO=dry` (default) only previews; `DT_DUE_AUTO=on` makes every sync apply them (40 per run), so a newly assigned DT task gets its date within a sync.
+- Routes `GET /api/due-dates/plan`, `POST /api/due-dates/apply {keys: ["todo:<id>", "actions:<id>"]}`. MAPPER_VERSION 21 (Programme Due).
