@@ -204,3 +204,9 @@ Open To Do tasks assigned to a DT (Team role DT) and open actions with Ball in C
 - **Triage → Due dates** previews every change (blank, programme moved, already matches) and the hand-set ones, with Apply all / Apply selected.
 - `DT_DUE_AUTO=dry` (default) only previews; `DT_DUE_AUTO=on` makes every sync apply them (40 per run), so a newly assigned DT task gets its date within a sync.
 - Routes `GET /api/due-dates/plan`, `POST /api/due-dates/apply {keys: ["todo:<id>", "actions:<id>"]}`. MAPPER_VERSION 21 (Programme Due).
+
+## Programme cut-over: forecast on, Adj writing retired (11 Dec 2026)
+- `PROGRAMME_FORECAST=on`: every sync writes changed Programme Dates forecast columns (60 rows per run; 1,304 rows across 272 items were stale from 19 Nov and catch up over the first ~22 runs).
+- **Retired:** the old Adj-date writer (`getProgrammePlan` / `applyProgramme` in `hub-core/programme/sync.js`, routes `/api/programme/plan` and `/apply`, the `PROGRAMME_AUTO` sync pass) and the ⚙ settings "Notion" section and squeeze minimums. Item edits (Reissue Stage etc.) and project periods no longer re-write Adj dates. The Tasks Adj / Plan date properties are now unused by the Hub: hide them in Notion for a month, then delete (spec §8 step 8), after checking the Weekly Client Report and Daily Brief artifacts.
+- ⚙ Programme settings now holds the project periods only; Approval Issue isn't offered (DT Days on the S4 row replace it).
+- `DT_DUE_AUTO=on` (DT due dates, previous section) switched on the same day.

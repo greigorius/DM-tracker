@@ -1,3 +1,8 @@
+// RETIRED 11 Dec 2026: the Adj-date writer below (getProgrammePlan / applyProgramme,
+// PROGRAMME_AUTO) is no longer called. Programme dates come from the Programme Dates
+// forecast (forecast-sync.js). Still used: updateProgrammeItem (Reissue Stage etc.)
+// and updateProgrammeProject (project periods).
+//
 // Programme writes (server). The Scheduling Tool's sync, run from the Hub's
 // snapshots:
 //   1. Snap (brief Nov 2026 §5): a stage whose Actual has changed since the
@@ -174,10 +179,7 @@ export async function updateProgrammeItem(id, body = {}) {
   const row = mapPage('tasks', page);
   const snap = await readSnapshot(store, 'tasks');
   await store.setJSON(snapKey('tasks'), { ...snap, rows: snap.rows.map(r => (r.id === id ? row : r)) });
-  // Re-sync the item's Adj dates straight away (the Scheduling Tool pushed on edit too)
-  const sync = await applyProgramme({ ids: [id] }).catch(err => ({ error: err.message }));
-  const latest = (await readSnapshot(store, 'tasks')).rows.find(r => r.id === id) || row;
-  return { row: latest, sync };
+  return { row };
 }
 
 // ── Project periods and squeeze minimums ────────────────────────────────────
@@ -201,8 +203,7 @@ export async function updateProgrammeProject(id, body = {}) {
   const store = await getHubStore();
   const snap = await readSnapshot(store, 'projects');
   await store.setJSON(snapKey('projects'), { ...snap, rows: snap.rows.map(r => (r.id === id ? row : r)) });
-  // New periods move the project's dates: write them now, as an item edit does
-  const sync = await applyProgramme({ projectId: id, deadline: Date.now() + 8000 }).catch(err => ({ error: err.message }));
-  return { row, sync };
+  // New periods move the forecast: the Hub recalculates on read and the sync rewrites the Programme Dates rows
+  return { row };
 }
 

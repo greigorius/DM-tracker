@@ -202,7 +202,7 @@ export default function ProgrammePage() {
             : tab === 'release' ? <ReleaseTab items={items} today={today} grouped={!projectId} projectTitle={titleOf} onOpenReview={openReview} />
             : <TimelineTab items={items} today={today} selected={selected} onSelect={select} projectName={project?.title} />}
 
-      {settings && <SettingsPanel key={projectId} project={project} projectId={projectId} titleOf={titleOf} onClose={() => setSettings(false)} />}
+      {settings && <SettingsPanel key={projectId} project={project} onClose={() => setSettings(false)} />}
 
       <TimelineReport
         rows={timelineRows}

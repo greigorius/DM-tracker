@@ -18,7 +18,7 @@
 // issue or reissue — that date is used for every drawing still to issue in that stage,
 // so DM pins, sliders, overrides and back-scheduling (Items page) show here too.
 // The item forecast is calculated live from the snapshots (same engine as the Items page).
-// S5 is skipped when the drawing's S5 Status is NA or the item's S5 is Not Required.
+// A stage is skipped when the item lane marks it Not Required (and S5 when the drawing's S5 Status is NA).
 // The item's Current baseline is the marker per stage, with RAG against the drawing's issue.
 
 import { addWD, toISO, toDate, wdBetween, resolveProjectPeriods } from './programme/schedule.js';
@@ -158,7 +158,8 @@ export function buildDrawingRevs({ drawings = [], submissions = [], programmeRow
     for (const st of REV_STAGES) {
       const row = st.pd ? pd[nca && st.key === 'c01' ? 'PRD' : st.pd] : null;
       const skip = (st.key === 's4' || st.key === 's5') && nca
-        || (st.key === 's5' && (d.s5?.status === 'NA' || !!row?.notRequired));
+        || (st.key === 's5' && d.s5?.status === 'NA')
+        || !!row?.notRequired;   // any stage the item lane marks Not Required
       let { entries, flight } = act[st.key];
       entries = entries.map(e => ({ ...e, result: e.result && { ...e.result } }));
       if (skip && !entries.length) { result[st.key] = null; result.meta[st.key] = { skipped: true }; continue; }
