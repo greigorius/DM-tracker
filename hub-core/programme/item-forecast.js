@@ -63,6 +63,7 @@ export function programmeContext(snaps) {
   return {
     byItem, reverts, lastApplied,
     dwg: drawingsByItem(snaps.drawings),
+    withdrawnTracks: withdrawnTracks(snaps.drawings),
     holds: holdsByItem(snaps.variations, snaps.rfis),
     projects: new Map((snaps.projects || []).map(p => [p.id, p])),
   };
@@ -82,6 +83,25 @@ const trackOf = d => (d.track || '').trim();
 /** A track name as typed: trimmed, and "Main" (the placeholder) means the main track (''). */
 export const cleanTrackName = t => { const v = String(t || '').trim().slice(0, 60); return /^main$/i.test(v) ? '' : v; };
 /** The item's drawings on one track. */
+// Tracks whose drawings include withdrawn ones: Map(itemId → Set(track))
+function withdrawnTracks(drawings = []) {
+  const map = new Map();
+  for (const d of drawings) {
+    if (d.archived || !d.withdrawn) continue;
+    for (const id of d.itemIds || []) {
+      if (!map.has(id)) map.set(id, new Set());
+      map.get(id).add(trackOf(d));
+    }
+  }
+  return map;
+}
+const LANE_STAGES = ['S4', 'S5', 'A4.5', 'PRD', 'Production', 'Install'];
+
+/** A lane (not the main one) that had drawings and every one has been withdrawn. */
+export const laneWithdrawn = (ctx, itemId, track) => !!track
+  && !!ctx.withdrawnTracks?.get(itemId)?.has(track)
+  && !trackDrawings(ctx, itemId, track).length;
+
 export const trackDrawings = (ctx, itemId, track = '') => (ctx.dwg.get(itemId) || []).filter(d => trackOf(d) === track);
 
 /**
@@ -139,6 +159,10 @@ export function stagesForNewTrack(ctx, itemId) {
 export function itemForecast(ctx, task, { draft = {}, today, track = '' } = {}) {
   const rows = ctx.byItem.get(task.id)?.get(track);
   if (!rows) return null;
+  // A lane whose drawings have all been withdrawn: nothing left to programme
+  if (laneWithdrawn(ctx, task.id, track)) {
+    return LANE_STAGES.filter(st => rows[st]).map(stage => ({ stage, rowId: rows[stage].id || null, notRequired: true, withdrawn: true }));
+  }
   const holds = ctx.holds[task.id] || [];
   const row = engineRow(task, trackDrawings(ctx, task.id, track), holds);
   return forecastItem({ row, task, stages: withDraft(rows, draft), project: engineProject(ctx.projects.get(task.projectId)), holds, today });
