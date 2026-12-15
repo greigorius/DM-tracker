@@ -56,3 +56,37 @@ export function useApplyItemProgramme() {
     },
   });
 }
+
+/** Issue Baseline for a set of items: calls until every row is written (the server stops after ~8 s). */
+export function useIssueBaseline() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ itemIds, ref, onProgress }) => {
+      let done = 0, failed = [], refUsed = ref, drops = 0;
+      for (let round = 0; round < 60; round++) {
+        let r;
+        try { r = await api('/api/programme/baseline', { method: 'POST', body: { itemIds, ref } }); }
+        catch (e) {
+          // A dropped connection ("Load failed" / "Failed to fetch"): rows already written drop out of
+          // the plan, so asking again carries on where it stopped
+          if (e.status || ++drops > 3) throw e;
+          await new Promise(res => setTimeout(res, 1500));
+          continue;
+        }
+        refUsed = r.ref;
+        done += r.done; failed = [...failed, ...r.failed];
+        if (r.rows?.length) {
+          const byId = new Map(r.rows.map(x => [x.id, x]));
+          qc.setQueryData(keys.snapshot('programme'), old => old && ({ ...old, rows: old.rows.map(x => byId.get(x.id) || x) }));
+        }
+        if (r.activity?.length) {
+          const ids = new Set(r.activity.map(a => a.id));
+          qc.setQueryData(keys.snapshot('activity'), old => old && ({ ...old, rows: [...old.rows.filter(x => !ids.has(x.id)), ...r.activity] }));
+        }
+        onProgress?.(done, r.remaining);
+        if (!r.remaining || !r.done) break;
+      }
+      return { done, failed, ref: refUsed };
+    },
+  });
+}

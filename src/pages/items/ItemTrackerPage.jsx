@@ -4,7 +4,7 @@
 // Items table.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Download } from 'lucide-react';
+import { AlertTriangle, Download, Flag } from 'lucide-react';
 import { revisedRows } from '../../../hub-core/programme/revised.js';
 import { Card, Badge, SkeletonRows, cx } from '../../components/ui/index.js';
 import { WorkspaceShell } from '../workspace/WorkspaceShell.jsx';
@@ -18,6 +18,7 @@ import { useDraftIds, hasDraft } from './drafts.js';
 import { useBriefData } from '../brief/shared.jsx';
 import { bare } from '../brief/statusModel.js';
 import { ItemPanel } from './ItemPanel.jsx';
+import { IssueBaselinePeek } from './IssueBaseline.jsx';
 import { coordIndex } from './coordination.js';
 import { ITEM_STATUS_COLORS } from '../../data/colors.js';
 import { bicContext } from '../../../hub-core/item-bic.js';
@@ -168,6 +169,8 @@ export default function ItemTrackerPage() {
   // Revised programme for issue: the items listed (current filters), one row per track
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
+  const [baselineOpen, setBaselineOpen] = useState(false);
+  const baselineItems = useMemo(() => flat.filter(i => !coordIds.has(i.id)), [flat, coordIds]);
   const exportRevised = async () => {
     if (!dates.ctx) return;
     setExporting(true);
@@ -207,6 +210,11 @@ export default function ItemTrackerPage() {
           <button type="button" onClick={exportRevised} disabled={exporting || !dates.ctx} title="Excel of the listed items' programme dates (one row per track), for issue"
             className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] cursor-pointer disabled:opacity-40">
             <Download size={13} aria-hidden="true" /> {exporting ? 'Exporting…' : 'Revised programme'}
+          </button>
+          <button type="button" onClick={() => setBaselineOpen(true)} disabled={!project || !dates.ctx}
+            title={project ? "Make the listed items' dates the baseline RAG and variance are measured against" : 'Pick a project first'}
+            className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] cursor-pointer disabled:opacity-40">
+            <Flag size={13} aria-hidden="true" /> Issue baseline
           </button>
         </span>
       </>}
@@ -248,6 +256,7 @@ export default function ItemTrackerPage() {
               </section>
             ))}
           </nav>
+          {baselineOpen && <IssueBaselinePeek ctx={dates.ctx} items={baselineItems} today={dates.today} projectName={d.projects.get(project) || ''} onClose={() => setBaselineOpen(false)} />}
           {sel && <ItemPanel key={sel.id} item={sel} d={d} prog={progOf.get(bare(sel.id)) || null} todos={todos} lookups={lookups} bicCtx={bicCtx} isCoord={coordIds.has(sel.id)} dates={dates} />}
         </div>
       )}
