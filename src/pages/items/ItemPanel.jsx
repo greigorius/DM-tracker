@@ -142,6 +142,7 @@ export function ActionRow({ a, itemId, lookups, today, team, suppliers }) {
         )}
         {a.taskIds?.length > 0 && <Badge tone="ok">In Tasks</Badge>}
         <span>{[a.source, fmtDay(a.received || a.createdAt)].filter(Boolean).join(' · ')}</span>
+        {a.boardLink && <a href={a.boardLink} target="_blank" rel="noreferrer" className="text-info no-underline hover:underline" title="Open the comment on the Sheet Wall">Board</a>}
         {isNote && <Check label="Archive" checked={a.done} onChange={v => save(a.id, { done: v })} />}
       </span>
     </li>

@@ -37,7 +37,7 @@ export const EVENTS_KEY = 'snap/events';
 export const MAX_EVENTS = 200;
 // Bump when a mapper gains fields: every snapshot built with an older version
 // is rebuilt in full on the next sync, so new fields appear on every row.
-export const MAPPER_VERSION = 21; // 21: Programme Due on To Do / Actions
+export const MAPPER_VERSION = 22; // 22: Board Link on Actions (Sheet Wall pins)
 export const SCHEMA_VERSION = 3; // 3: variation TBC by options
 
 // "Axiom" is a hidden company: it must never surface as a BIC / sits-with /
