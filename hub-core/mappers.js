@@ -300,6 +300,7 @@ export const mappers = {
     forTaskIds: ids(page, 'For Task'), // chase action holding up a To Do
     meetingIds: ids(page, 'Meeting'),
     programmeDue: day(v(page, 'Programme Due')), // due date the Hub last set from the programme
+    boardLink: v(page, 'Board Link'), // Sheet Wall: the comment pin the action came from
   }),
 
   todo: page => ({

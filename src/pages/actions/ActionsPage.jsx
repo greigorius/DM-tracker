@@ -91,7 +91,9 @@ function Row({ r, ctx, open, onToggle, groupBy }) {
         <span className={cx('self-stretch', stripe)} />
         <span className="flex flex-col font-mono text-[11px] min-w-0">
           {r.url ? <a href={r.url} target="_blank" rel="noreferrer" className="text-info no-underline hover:underline">{r.ref}</a> : r.ref}
-          <span className="text-muted text-[10px]">{r.src}</span>
+          {r.raw?.boardLink
+            ? <a href={r.raw.boardLink} target="_blank" rel="noreferrer" className="text-info text-[10px] no-underline hover:underline" title="Open the comment on the Sheet Wall">Board</a>
+            : <span className="text-muted text-[10px]">{r.src}</span>}
         </span>
         <span className="flex flex-col gap-1 py-2 min-w-0">
           <button type="button" onClick={onToggle} title={r.title} className="text-left bg-transparent border-0 p-0 text-text text-[14px] font-medium truncate cursor-pointer">{r.title}</button>
