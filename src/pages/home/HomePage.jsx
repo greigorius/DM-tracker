@@ -84,7 +84,13 @@ function DrawingRows({ lane }) {
 
 export default function HomePage() {
   const [params, setParams] = useSearchParams();
-  const setP = useCallback((k, v, replace = true) => setParams(cur => { const n = new URLSearchParams(cur); if (v) n.set(k, v); else n.delete(k); return n; }, { replace }), [setParams]);
+  // One URL update per change: separate setParams calls in the same tick overwrite each other
+  const setMany = useCallback((pairs, replace = true) => setParams(cur => {
+    const n = new URLSearchParams(cur);
+    for (const [k, v] of Object.entries(pairs)) { if (v) n.set(k, v); else n.delete(k); }
+    return n;
+  }, { replace }), [setParams]);
+  const setP = useCallback((k, v, replace = true) => setMany({ [k]: v }, replace), [setMany]);
   const metric = params.get('f') || '', sort = params.get('sort') || '', open = params.get('item') || '';
   const [q, setQ] = useState('');
   const [expanded, setExpanded] = useState(() => new Set());
@@ -149,7 +155,7 @@ export default function HomePage() {
       title="Home"
       subtitle={project ? `${pname} · drawing release schedule against baseline` : 'Drawing release schedule'}
       toolbar={<>
-        <ToolbarSelect label="Project" value={project} onChange={v => { setP('project', v); setP('f', ''); setP('item', ''); }}
+        <ToolbarSelect label="Project" value={project} onChange={v => { remember(v); setMany({ project: v, f: '', item: '' }); setExpanded(new Set()); }}
           options={options.length ? options : [{ value: '', label: 'Loading projects…' }]} />
         <ToolbarSelect label="Sort" value={sort} onChange={v => setP('sort', v)} options={SORTS} />
         <SearchBox value={q} onChange={setQ} placeholder="Item, lane or drawing" />
