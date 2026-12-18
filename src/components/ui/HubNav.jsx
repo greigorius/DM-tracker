@@ -10,7 +10,7 @@ import { cx } from './primitives.jsx';
 // Top level (workspace spec §2): log (Cockpit), file (Inbox), read (Brief),
 // work (Workspace), chase (Actions), dates (Programme), registers and reports. Sections with `tabs` show them as a second row.
 export const NAV = [
-  { to: '/', label: 'Home', end: true },
+  { to: '/', label: 'Home', end: true, match: ['/agenda'] },
   { to: '/cockpit', label: 'Cockpit', match: ['/cockpit'] },
   {
     to: '/triage', label: 'Inbox', match: ['/triage'],
@@ -32,7 +32,7 @@ export const NAV = [
   { to: '/reports', label: 'Reports', match: ['/reports'] },
 ];
 
-const inSection = (n, pathname) => (n.end ? pathname === n.to : (n.match || [n.to]).some(p => pathname === p || pathname.startsWith(`${p}/`)));
+const inSection = (n, pathname) => (n.end && pathname === n.to) || (!n.end || n.match) && (n.match || [n.to]).some(p => pathname === p || pathname.startsWith(`${p}/`));
 
 const linkCls = active => cx(
   'min-h-11 px-2.5 sm:px-3 inline-flex items-center gap-1 border-b-2 -mb-px font-mono text-[12px] uppercase tracking-[0.1em] no-underline whitespace-nowrap',

@@ -78,3 +78,28 @@ test('metrics filter the lanes; actions only count this project', () => {
   assert.deepEqual(filterLanes(m, { q: 'doors' }).map(l => l.itemId), ['i2']);
   assert.deepEqual(filterLanes(m, { q: 'DWG-d3' }).map(l => l.itemId), ['i2'], 'search finds a drawing number');
 });
+
+import { agendaModel, agendaParties, agendaSections, agendaHtml, agendaText } from '../hub-core/agenda.js';
+
+test('agenda: parties from this project only; a party sees only what sits with it', () => {
+  const s = snaps();
+  const m = model();
+  assert.deepEqual(agendaParties(m, s), ['Architect', 'DT']);
+  const arch = agendaModel({ model: m, party: 'Architect', actions: s.actions, rfis: s.rfis, variations: s.variations, tasks: s.tasks });
+  assert.deepEqual(arch.blockers.map(b => b.text), ['Awaiting Instruction']);
+  assert.deepEqual(arch.behind.map(b => b.item), ['Suffix 001 - Panels']);
+  assert.equal(arch.actions.length, 0, 'actions have no BIC here, so none are the Architect\'s');
+  const all = agendaModel({ model: m, party: '', actions: s.actions, rfis: s.rfis, variations: s.variations, tasks: s.tasks });
+  assert.equal(all.actions.length, 2, 'the other project\'s action is left out');
+  assert.equal(all.actions[0].overdue, true, 'overdue first');
+});
+
+test('agenda: empty sections left out; html escapes text; text lists each section', () => {
+  const s = snaps();
+  const a = agendaModel({ model: model(), party: 'DT', actions: s.actions, rfis: s.rfis, variations: s.variations, tasks: s.tasks });
+  assert.ok(agendaSections(a).every(x => x.rows.length), 'no empty section');
+  const html = agendaHtml({ ...a, blockers: [{ item: '<b>x</b>', text: 'a & b', with: 'DT' }] }, { project: 'P', meeting: 'Design team' });
+  assert.match(html, /&lt;b&gt;x&lt;\/b&gt;/);
+  assert.match(html, /a &amp; b/);
+  assert.match(agendaText(a, { project: 'P' }), /^Meeting agenda · DT · P/);
+});

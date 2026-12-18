@@ -217,3 +217,9 @@ Open To Do tasks assigned to a DT (Team role DT) and open actions with Ball in C
 - One project at a time (last used remembered). Seven metric tiles filter the schedule: releases due in 10 WD, overdue (baseline passed), awaiting client return, behind baseline, open blockers by party, actions due, DT load.
 - One row per item lane (Programme Dates engine) with next release, baseline, slip, out with client, production + slip, sits with, blocker; expands to drawings (drawing register). On track = meeting the Current baseline.
 - A row opens the Items page panel in a wide side peek. Pure model in `hub-core/home.js` (tests: `test/home.test.js`).
+
+## Meeting agenda (Dec 2026)
+
+- `/agenda` (Home toolbar → Meeting agenda): project, party (who it sits with), meeting type, look-ahead and date.
+- Sections, empty ones left out: blockers with the party, drawing returns they owe (grouped per issued set), behind baseline, releases due in the look-ahead, open RFIs/variations, open actions (overdue first). All parties = whole project.
+- The preview is the email: Copy for email pastes the same inline-styled tables into Outlook/Gmail; Print opens it alone. Pure model in `hub-core/agenda.js`; Home and the agenda share `src/pages/home/useHomeModel.js`.

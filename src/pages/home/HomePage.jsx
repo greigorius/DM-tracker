@@ -2,23 +2,19 @@
 // Metric tiles across the top filter it; each row is an item lane, expandable to
 // its drawings; clicking a row opens the item panel, where all editing happens.
 // "On track" means meeting the baseline: slip is working days behind it.
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { ChevronDown, ChevronRight, Download, Pin, X } from 'lucide-react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ChevronDown, ChevronRight, ClipboardList, Download, Pin, X } from 'lucide-react';
 import { PageShell, Card, Badge, SkeletonRows, SidePeek, useToast, cx } from '../../components/ui/index.js';
 import { ToolbarSelect, SearchBox } from '../../components/ui/table.jsx';
-import { useBootstrap, useSnapshots } from '../../hooks/hub.js';
-import { useProgrammeDates } from '../../hooks/programmeDates.js';
-import { useBriefData } from '../brief/shared.jsx';
+import { useBootstrap } from '../../hooks/hub.js';
 import { ItemPanel } from '../items/ItemPanel.jsx';
 import { bicContext } from '../../../hub-core/item-bic.js';
-import { buildDrawingRevs } from '../../../hub-core/drawingRevs.js';
-import { homeModel, filterLanes } from '../../../hub-core/home.js';
+import { filterLanes } from '../../../hub-core/home.js';
+import { useHomeModel, rememberProject } from './useHomeModel.js';
 import { revisedRows } from '../../../hub-core/programme/revised.js';
 import { fmt } from '../../../hub-core/programme/view.js';
 
-const HOME_DBS = ['tasks', 'drawings', 'submissions', 'programme', 'projects', 'variations', 'rfis', 'actions', 'team', 'todo'];
-const LAST_PROJECT = 'hub.home.project';
 const SORTS = [
   { value: '', label: 'Sort: item' },
   { value: 'next', label: 'Sort: next release' },
@@ -26,8 +22,6 @@ const SORTS = [
 ];
 const TONE_TEXT = { danger: 'text-danger', ok: 'text-ok', accent: 'text-accent', info: 'text-info', muted: 'text-text' };
 
-const remember = v => { try { localStorage.setItem(LAST_PROJECT, v); } catch { /* storage off */ } };
-const recall = () => { try { return localStorage.getItem(LAST_PROJECT) || ''; } catch { return ''; } };
 
 function Slip({ v, reissue, size = 'md' }) {
   if (reissue) return <span className="font-mono text-[12px] text-muted" title="A reissue has no baseline of its own">reissue</span>;
@@ -95,23 +89,8 @@ export default function HomePage() {
   const [q, setQ] = useState('');
   const [expanded, setExpanded] = useState(() => new Set());
 
-  const { data: s, isPending } = useSnapshots(HOME_DBS);
-  const dates = useProgrammeDates();
-  const d = useBriefData('');
+  const { s, d, dates, today, options, project, projectName: pname, model, loading } = useHomeModel(params.get('project') || '');
   const { data: boot } = useBootstrap();
-  const today = dates.today;
-
-  // One project at a time: the URL's, else the last used, else the one with most live items
-  const options = d.projectOptions || [];
-  const project = params.get('project') || recall() || options.slice().sort((a, b) => (parseInt(b.label.match(/\((\d+)\)$/)?.[1], 10) || 0) - (parseInt(a.label.match(/\((\d+)\)$/)?.[1], 10) || 0))[0]?.value || '';
-  useEffect(() => { if (project) remember(project); }, [project]);
-
-  const revs = useMemo(() => (dates.ctx ? buildDrawingRevs({
-    drawings: s.drawings, submissions: s.submissions, programmeRows: s.programme, tasks: s.tasks,
-    projects: s.projects, variations: s.variations, rfis: s.rfis, today,
-  }) : new Map()), [dates.ctx, s.drawings, s.submissions, s.programme, s.tasks, s.projects, s.variations, s.rfis, today]);
-  const model = useMemo(() => (dates.ctx && project ? homeModel({ ctx: dates.ctx, tasks: s.tasks, revs, actions: s.actions, team: s.team, projectId: project, today }) : null),
-    [dates.ctx, project, s.tasks, revs, s.actions, s.team, today]);
 
   const lanes = useMemo(() => {
     if (!model) return [];
@@ -131,7 +110,6 @@ export default function HomePage() {
   // Revised programme for issue: this project's items, one row per lane
   const toast = useToast();
   const [exporting, setExporting] = useState(false);
-  const pname = options.find(o => o.value === project)?.label.replace(/\s*\(\d+\)$/, '') || 'Project';
   const exportRevised = async () => {
     if (!dates.ctx || !model) return;
     setExporting(true);
@@ -147,7 +125,6 @@ export default function HomePage() {
     } catch (e) { toast.show(`Export failed: ${e.message}`, { tone: 'danger' }); } finally { setExporting(false); }
   };
 
-  const loading = isPending || dates.isPending || d.isPending;
   const active = model?.metrics.find(m => m.key === metric);
 
   return (
@@ -155,7 +132,7 @@ export default function HomePage() {
       title="Home"
       subtitle={project ? `${pname} · drawing release schedule against baseline` : 'Drawing release schedule'}
       toolbar={<>
-        <ToolbarSelect label="Project" value={project} onChange={v => { remember(v); setMany({ project: v, f: '', item: '' }); setExpanded(new Set()); }}
+        <ToolbarSelect label="Project" value={project} onChange={v => { rememberProject(v); setMany({ project: v, f: '', item: '' }); setExpanded(new Set()); }}
           options={options.length ? options : [{ value: '', label: 'Loading projects…' }]} />
         <ToolbarSelect label="Sort" value={sort} onChange={v => setP('sort', v)} options={SORTS} />
         <SearchBox value={q} onChange={setQ} placeholder="Item, lane or drawing" />
@@ -164,6 +141,10 @@ export default function HomePage() {
             className="min-h-11 px-3 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] cursor-pointer disabled:opacity-40">
             {allOpen ? 'Collapse all' : 'Expand all'}
           </button>
+          <Link to={`/agenda?project=${encodeURIComponent(project)}`} title="Meeting agenda for this project, by party"
+            className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] no-underline">
+            <ClipboardList size={13} aria-hidden="true" /> Meeting agenda
+          </Link>
           <button type="button" onClick={exportRevised} disabled={exporting || !model} title="Excel of this project's programme dates, one row per lane, for issue"
             className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] cursor-pointer disabled:opacity-40">
             <Download size={13} aria-hidden="true" /> {exporting ? 'Exporting…' : 'Revised programme'}
