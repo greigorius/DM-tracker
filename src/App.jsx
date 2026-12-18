@@ -37,7 +37,7 @@ export default function App() {
     <BrowserRouter>
       <Suspense fallback={<PageFallback />}>
         <Routes>
-          <Route path="/" element={<Cockpit />} />
+          <Route path="/cockpit" element={<Cockpit />} />
           <Route element={<BriefLayout title="Brief" subtitle="My day and the latest movements across the Hub" />}>
             <Route path="/brief" element={<BriefPage />} />
             <Route path="/brief/classic" element={<DailyBrief />} />

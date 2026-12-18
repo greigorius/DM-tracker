@@ -24,10 +24,12 @@ export const pages = {
   finishes: lazyPage(() => import('./pages/FinishesPage.jsx')),
   drawings: lazyPage(() => import('./pages/DrawingsPage.jsx')),
   reports: lazyPage(() => import('./pages/ReportsPage.jsx')),
+  home: lazyPage(() => import('./pages/home/HomePage.jsx')),
 };
 
 // path → page, used by App and by preloadRoute
 export const ROUTES = [
+  ['/', pages.home],
   ['/trackers/actions', pages.actions],
   ['/workspace/items', pages.itemSchedule],
   ['/workspace/team', pages.teamLens],
