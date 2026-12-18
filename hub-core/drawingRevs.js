@@ -18,7 +18,7 @@
 // issue or reissue — that date is used for every drawing still to issue in that stage,
 // so DM pins, sliders, overrides and back-scheduling (Items page) show here too.
 // The item forecast is calculated live from the snapshots (same engine as the Items page).
-// A stage is skipped when the item lane marks it Not Required (and S5 when the drawing's S5 Status is NA).
+// S5 is skipped when the drawing's S5 Status is NA or the item's S5 is Not Required.
 // The item's Current baseline is the marker per stage, with RAG against the drawing's issue.
 
 import { addWD, toISO, toDate, wdBetween, resolveProjectPeriods } from './programme/schedule.js';
@@ -185,7 +185,11 @@ export function buildDrawingRevs({ drawings = [], submissions = [], programmeRow
         if (last && !last.result) {
           last.result = { date: later(wd(last.issued.date, review), today), kind: 'fc', grade: null };
         }
-        const needsIssue = !last || REISSUE.has(last.result?.grade);
+        // Item-level reissue (Reissue Stage with a reason, e.g. Design Change) reissues every
+        // drawing on the lane whose last issue was before it, whatever its grade
+        const laneReissue = !!(open && fs?.reissue && fs.reissueReason && !REISSUE.has(fs.grade));
+        const needsIssue = !last || REISSUE.has(last.result?.grade)
+          || (laneReissue && last.issued.kind === 'act' && last.issued.date < open.sub);
         if (needsIssue) {
           let issueDate, why;
           if (open?.sub) {                              // the item's programme for this stage (pins, sliders, overrides)

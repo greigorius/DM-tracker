@@ -52,10 +52,10 @@ export function revisedRows(ctx, items, today) {
       rows.push({
         itemId: item.id, item: item.title || 'Untitled', track: t.track, drawings: t.drawings.filter(d => d.type === 'Drawing').length || t.drawings.length,
         s4: stageCells(by.S4), s5: stageCells(by.S5), con: stageCells(nca ? by.PRD : by['A4.5']), conLabel: nca ? 'PRD' : 'A4.5',
-        prod: prod ? cell(prod.sub, prod.subActual ? 'act' : prod.pinned ? 'pin' : 'fc') : cell(null),
+        prod: prod?.notRequired ? { date: null, kind: 'na' } : prod ? cell(prod.sub, prod.subActual ? 'act' : prod.pinned ? 'pin' : 'fc') : cell(null),
         client: isClient ? prod?.baselineSub || null : null,
         variance: isClient ? prod?.variance ?? null : null,
-        notes: notes(fc.filter(s => ISSUE.includes(s.stage) || s.stage === 'PRD'), today),
+        notes: fc.every(s => s.withdrawn) ? 'Lane withdrawn' : notes(fc.filter(s => ISSUE.includes(s.stage) || s.stage === 'PRD'), today),
       });
     }
   }

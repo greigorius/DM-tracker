@@ -210,3 +210,10 @@ Open To Do tasks assigned to a DT (Team role DT) and open actions with Ball in C
 - **Retired:** the old Adj-date writer (`getProgrammePlan` / `applyProgramme` in `hub-core/programme/sync.js`, routes `/api/programme/plan` and `/apply`, the `PROGRAMME_AUTO` sync pass) and the ⚙ settings "Notion" section and squeeze minimums. Item edits (Reissue Stage etc.) and project periods no longer re-write Adj dates. The Tasks Adj / Plan date properties are now unused by the Hub: hide them in Notion for a month, then delete (spec §8 step 8), after checking the Weekly Client Report and Daily Brief artifacts.
 - ⚙ Programme settings now holds the project periods only; Approval Issue isn't offered (DT Days on the S4 row replace it).
 - `DT_DUE_AUTO=on` (DT due dates, previous section) switched on the same day.
+
+## Home: release schedule as the default view (Dec 2026)
+
+- `/` is now Home (`src/pages/home/HomePage.jsx`); the Cockpit moved to `/cockpit`.
+- One project at a time (last used remembered). Seven metric tiles filter the schedule: releases due in 10 WD, overdue (baseline passed), awaiting client return, behind baseline, open blockers by party, actions due, DT load.
+- One row per item lane (Programme Dates engine) with next release, baseline, slip, out with client, production + slip, sits with, blocker; expands to drawings (drawing register). On track = meeting the Current baseline.
+- A row opens the Items page panel in a wide side peek. Pure model in `hub-core/home.js` (tests: `test/home.test.js`).

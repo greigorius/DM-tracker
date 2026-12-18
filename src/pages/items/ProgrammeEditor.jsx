@@ -271,6 +271,14 @@ function LaneEditor({ item, ctx, today, fallback, track, drawings }) {
     );
   }
 
+  if (f.after?.length && f.after.every(s => s.withdrawn)) {
+    return (
+      <div className="p-4 bg-surface border border-line text-[13px] text-text-2">
+        Lane “{track}” is withdrawn: all its drawings are withdrawn, so it has no programme dates.
+      </div>
+    );
+  }
+
   // Update one stage's draft. A value equal to what's stored drops out of the draft.
   const setStage = stage => patch => {
     const cur = { ...(draft[stage] || {}) };

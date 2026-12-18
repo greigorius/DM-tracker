@@ -5,7 +5,7 @@ import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
-export function SidePeek({ title, count, subtitle, onClose, children }) {
+export function SidePeek({ title, count, subtitle, onClose, wide = false, children }) {
   const ref = useRef(null);
   useEffect(() => {
     const back = document.activeElement;
@@ -27,7 +27,7 @@ export function SidePeek({ title, count, subtitle, onClose, children }) {
     <div className="fixed inset-0 z-40 flex justify-end">
       <div className="absolute inset-0 bg-black/55" onClick={onClose} aria-hidden="true" />
       <aside ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
-        className="relative h-full w-full sm:w-[min(760px,92vw)] bg-ground border-l border-line-strong flex flex-col outline-none">
+        className={`relative h-full w-full ${wide ? 'sm:w-[min(1180px,94vw)]' : 'sm:w-[min(760px,92vw)]'} bg-ground border-l border-line-strong flex flex-col outline-none`}>
         <header className="flex items-start justify-between gap-3 px-5 py-4 border-b border-line">
           <span className="flex flex-col gap-1 min-w-0">
             {subtitle && <span className="font-mono text-[12px] text-muted truncate">{subtitle}</span>}
