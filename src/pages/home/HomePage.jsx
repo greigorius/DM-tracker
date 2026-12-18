@@ -4,7 +4,7 @@
 // "On track" means meeting the baseline: slip is working days behind it.
 import { Fragment, useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronDown, ChevronRight, ClipboardList, Download, Pin, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, ClipboardList, Download, FileText, Pin, X } from 'lucide-react';
 import { PageShell, Card, Badge, SkeletonRows, SidePeek, useToast, cx } from '../../components/ui/index.js';
 import { ToolbarSelect, SearchBox } from '../../components/ui/table.jsx';
 import { useBootstrap } from '../../hooks/hub.js';
@@ -144,6 +144,10 @@ export default function HomePage() {
           <Link to={`/agenda?project=${encodeURIComponent(project)}`} title="Meeting agenda for this project, by party"
             className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] no-underline">
             <ClipboardList size={13} aria-hidden="true" /> Meeting agenda
+          </Link>
+          <Link to={`/weekly?project=${encodeURIComponent(project)}`} title="This week's issues and returns, programme against baseline and next week, ready to email"
+            className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] no-underline">
+            <FileText size={13} aria-hidden="true" /> Weekly report
           </Link>
           <button type="button" onClick={exportRevised} disabled={exporting || !model} title="Excel of this project's programme dates, one row per lane, for issue"
             className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] cursor-pointer disabled:opacity-40">

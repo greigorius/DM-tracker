@@ -10,7 +10,7 @@ import { cx } from './primitives.jsx';
 // Top level (workspace spec §2): log (Cockpit), file (Inbox), read (Brief),
 // work (Workspace), chase (Actions), dates (Programme), registers and reports. Sections with `tabs` show them as a second row.
 export const NAV = [
-  { to: '/', label: 'Home', end: true, match: ['/agenda'] },
+  { to: '/', label: 'Home', end: true, match: ['/agenda', '/weekly'] },
   { to: '/cockpit', label: 'Cockpit', match: ['/cockpit'] },
   {
     to: '/triage', label: 'Inbox', match: ['/triage'],

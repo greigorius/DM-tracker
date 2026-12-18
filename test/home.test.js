@@ -103,3 +103,34 @@ test('agenda: empty sections left out; html escapes text; text lists each sectio
   assert.match(html, /a &amp; b/);
   assert.match(agendaText(a, { project: 'P' }), /^Meeting agenda · DT · P/);
 });
+
+import { weeklyModel, weeklyHtml, weeklyText } from '../hub-core/weekly.js';
+
+function revsFor() {
+  const s = snaps();
+  return buildDrawingRevs({ drawings: s.drawings, submissions: s.submissions, programmeRows: s.programme, tasks: s.tasks, projects: s.projects, variations: s.variations, rfis: s.rfis, today: TODAY });
+}
+
+test('weekly: issues and returns in the week, grouped per set; other weeks left out', () => {
+  const s = snaps(), m = model(), revs = revsFor();
+  const issueWeek = weeklyModel({ model: m, revs, actions: s.actions, tasks: s.tasks, weekEnd: '2026-10-23' });
+  assert.equal(issueWeek.from, '2026-10-17');
+  assert.equal(issueWeek.issued.length, 1, 'd1 and d2 went together');
+  assert.equal(issueWeek.issued[0].count, 2);
+  assert.equal(issueWeek.returned.length, 0);
+  const returnWeek = weeklyModel({ model: m, revs, actions: s.actions, tasks: s.tasks, weekEnd: '2026-11-06' });
+  assert.equal(returnWeek.issued.length, 0);
+  assert.deepEqual(returnWeek.summary.grades, { B: 2 });
+  assert.deepEqual(returnWeek.behind.map(b => b.item), ['Suffix 001 - Panels']);
+});
+
+test('weekly: client audience shows DM/DT as the client and hides action detail', () => {
+  const s = snaps(), m = model(), revs = revsFor();
+  s.actions[1] = { ...s.actions[1], done: true, closedOn: '2026-12-02', title: 'Internal check' };
+  const client = weeklyModel({ model: m, revs, actions: s.actions, tasks: s.tasks, weekEnd: TODAY, audience: 'client', client: 'TMJ Interiors' });
+  assert.equal(client.actions.closed.length, 1);
+  assert.ok(!weeklyHtml(client, { project: 'P' }).includes('Internal check'), 'client report gives counts only');
+  const internal = weeklyModel({ model: m, revs, actions: s.actions, tasks: s.tasks, weekEnd: TODAY, audience: 'internal' });
+  assert.ok(weeklyHtml(internal, { project: 'P' }).includes('Internal check'));
+  assert.match(weeklyText(client, { project: 'P' }), /week ending 03\/12\/26/);
+});

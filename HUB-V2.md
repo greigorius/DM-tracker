@@ -223,3 +223,8 @@ Open To Do tasks assigned to a DT (Team role DT) and open actions with Ball in C
 - `/agenda` (Home toolbar → Meeting agenda): project, party (who it sits with), meeting type, look-ahead and date.
 - Sections, empty ones left out: blockers with the party, drawing returns they owe (grouped per issued set), behind baseline, releases due in the look-ahead, open RFIs/variations, open actions (overdue first). All parties = whole project.
 - The preview is the email: Copy for email pastes the same inline-styled tables into Outlook/Gmail; Print opens it alone. Pure model in `hub-core/agenda.js`; Home and the agenda share `src/pages/home/useHomeModel.js`.
+
+## Weekly report (/weekly)
+- `hub-core/weekly.js`: `weeklyModel` (issued / returned sets in the 7 days to week end, grades, lanes behind baseline, next 5 WD releases, blockers, RFIs/VCs and actions raised/closed), `weeklyHtml`, `weeklyText`, `weeklySummary`.
+- Audience: client (DM/DT shown as the client company, actions as counts) or internal (full action lists).
+- Linked from Home toolbar; Home nav item stays active on /weekly.

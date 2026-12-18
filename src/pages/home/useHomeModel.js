@@ -7,7 +7,7 @@ import { useBriefData } from '../brief/shared.jsx';
 import { buildDrawingRevs } from '../../../hub-core/drawingRevs.js';
 import { homeModel } from '../../../hub-core/home.js';
 
-export const HOME_DBS = ['tasks', 'drawings', 'submissions', 'programme', 'projects', 'variations', 'rfis', 'actions', 'team', 'todo'];
+export const HOME_DBS = ['tasks', 'drawings', 'submissions', 'programme', 'projects', 'variations', 'rfis', 'actions', 'team', 'todo', 'clients'];
 const LAST_PROJECT = 'hub.home.project';
 
 export const rememberProject = v => { try { localStorage.setItem(LAST_PROJECT, v); } catch { /* storage off */ } };
@@ -33,5 +33,9 @@ export function useHomeModel(urlProject) {
   const model = useMemo(() => (dates.ctx && project ? homeModel({ ctx: dates.ctx, tasks: s.tasks, revs, actions: s.actions, team: s.team, projectId: project, today }) : null),
     [dates.ctx, project, s.tasks, revs, s.actions, s.team, today]);
 
-  return { s, d, dates, today, options, project, projectName, model, loading: isPending || dates.isPending || d.isPending };
+  // The client company (we work as part of it): shown in place of DM / DT in client-facing outputs
+  const projectRow = (s.projects || []).find(p => p.id === project);
+  const clientName = (s.clients || []).find(c => (projectRow?.clientIds || []).includes(c.id))?.title || '';
+
+  return { s, d, dates, today, options, project, projectName, clientName, model, revs, loading: isPending || dates.isPending || d.isPending };
 }
