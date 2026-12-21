@@ -321,6 +321,20 @@ export async function decide(body, { write } = {}) {
   if (!sugg && !file && !other) throw fail('That suggestion is no longer in the list', 404);
   let result = null;
   // move: a "Please check" or not-matched point becomes a note on the item you pick, to edit and tick there
+  // move a suggestion that sits on the wrong item to the right one (keeping any edits), still to tick
+  if (decision === 'move' && sugg) {
+    const fresh = (await store.getJSON(KEY(projectId))) || doc;
+    const from = fresh.items.find(i => same(i.itemId, sugg.itemId));
+    const into = fresh.items.find(i => same(i.itemId, edit?.itemId));
+    if (!into) throw fail('Pick an item on this list to move it to', 400);
+    if (into === from) return { ok: true, decided: fresh.decided || {}, items: [into] };
+    const moving = from.suggestions.find(x => x.key === key);
+    const { itemId: _i, ...rest } = edit || {};
+    from.suggestions = from.suggestions.filter(x => x.key !== key);
+    into.suggestions = [...(into.suggestions || []), { ...moving, ...rest, movedFrom: from.itemId }];
+    await store.setJSON(KEY(projectId), fresh);
+    return { ok: true, decided: fresh.decided || {}, items: [from, into] };
+  }
   if (decision === 'move') {
     const target = doc.items?.find(i => same(i.itemId, edit?.itemId));
     if (!other || !target) throw fail('Pick an item on this list to move it to', 400);
@@ -331,7 +345,7 @@ export async function decide(body, { write } = {}) {
     into.suggestions = [...(into.suggestions || []).filter(x => x.key !== moved.key), moved];
     fresh.decided = { ...(fresh.decided || {}), [key]: { decision, at: new Date().toISOString(), itemId: target.itemId } };
     await store.setJSON(KEY(projectId), fresh);
-    return { ok: true, decided: fresh.decided, item: into };
+    return { ok: true, decided: fresh.decided, items: [into] };
   }
   if (decision === 'accept') {
     const w = write || await import('./write.js');

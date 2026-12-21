@@ -31,7 +31,7 @@ function asText(doc, items) {
   return lines.join('\n');
 }
 
-function Suggestion({ s, onDecide, busy }) {
+function Suggestion({ s, onDecide, busy, itemId, itemOpts }) {
   const [withWho, setWith] = useState(s.with || 'DM');
   const [due, setDue] = useState(s.due || '');
   const [text, setText] = useState(s.text);
@@ -44,6 +44,8 @@ function Suggestion({ s, onDecide, busy }) {
         className={cx(ctl, 'py-2 min-w-0 flex-1 basis-[14rem] resize-y leading-snug', text.trim() !== s.text && 'border-accent')} />
       {s.kind !== 'note' && <Sel label="With" value={withWho} onChange={setWith} options={BICS} blank="With…" className="max-w-[150px]" />}
       {s.kind !== 'note' && <DateIn label="Due" value={due} onChange={setDue} />}
+      <Sel label="Move to another item" blank="Move to…" value="" options={itemOpts.filter(o => o.value !== itemId)} className="max-w-[130px]"
+        onChange={v => v && onDecide(s.key, 'move', { itemId: v, ...edit, ...(text.trim() !== s.text && { text: text.trim() }) })} />
       <button type="button" className={iconBtn} disabled={busy || !text.trim()} title="Save to Notion" aria-label={`Save ${label.toLowerCase()} to Notion`}
         onClick={() => onDecide(s.key, 'accept', Object.keys(edit).length ? edit : undefined)}><Check size={16} /></button>
       <button type="button" className={iconBtn} disabled={busy} title="Not needed" aria-label="Not needed" onClick={() => onDecide(s.key, 'dismiss')}><X size={16} /></button>
@@ -51,7 +53,7 @@ function Suggestion({ s, onDecide, busy }) {
   );
 }
 
-function ItemRow({ i, decided, onDecide, busy, onEdit, editNow, onEditOpened }) {
+function ItemRow({ i, decided, onDecide, busy, onEdit, editNow, onEditOpened, itemOpts }) {
   const [editing, setEditing] = useState(false);
   useEffect(() => { if (editNow) { start(); onEditOpened(); } }, [editNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pos, setPos] = useState(i.position || '');
@@ -86,7 +88,7 @@ function ItemRow({ i, decided, onDecide, busy, onEdit, editNow, onEditOpened }) 
         {i.blocker && <p className="m-0 text-[14px] text-danger"><span className="font-semibold">Blocker:</span> {i.blocker}</p>}
       </>}
       {i.sources?.length > 0 && <p className="m-0 font-mono text-[11px] text-muted">{i.sources.join(' · ')}</p>}
-      {open.length > 0 && <ul className="m-0 mt-1 p-0 pl-3 list-none border-l-2 border-accent/50">{open.map(s => <Suggestion key={s.key} s={s} onDecide={onDecide} busy={busy} />)}</ul>}
+      {open.length > 0 && <ul className="m-0 mt-1 p-0 pl-3 list-none border-l-2 border-accent/50">{open.map(s => <Suggestion key={s.key} s={s} onDecide={onDecide} busy={busy} itemId={i.itemId} itemOpts={itemOpts} />)}</ul>}
     </li>
   );
 }
@@ -115,7 +117,7 @@ export function Positions({ project }) {
   if (error) return <Card className="p-6 text-[14px] text-danger">{error.message}</Card>;
 
   const onDecide = (key, decision, edit, then) => decide.mutate({ key, decision, edit }, {
-    onSuccess: () => { if (decision === 'accept') toast.show('Saved to Notion'); if (decision === 'move') toast.show('Moved: edit and tick it on the item'); then?.(); },
+    onSuccess: () => { if (decision === 'accept') toast.show('Saved to Notion'); if (decision === 'move') toast.show('Moved: edit and tick it on the item'); if (decision === 'move' && edit?.itemId) setTimeout(() => document.getElementById(`pos-${edit.itemId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); then?.(); },
     onError: e => toast.show(`Not saved: ${e.message}`, { tone: 'danger' }),
   });
   const onEdit = (vars, done) => edit.mutate(vars, { onSuccess: () => { done(); toast.show('Corrected'); }, onError: e => toast.show(`Not saved: ${e.message}`, { tone: 'danger' }) });
@@ -201,7 +203,7 @@ export function Positions({ project }) {
             ))}
             <span className="ml-auto font-mono text-[12px] text-muted">{items.length} of {doc.items.length} items</span>
           </div>
-          <Card><ul className="m-0 p-0 list-none">{items.map(i => <ItemRow key={i.itemId} i={i} decided={decided} onDecide={onDecide} onEdit={onEdit} busy={decide.isPending || edit.isPending} editNow={editId === i.itemId} onEditOpened={() => setEditId(null)} />)}</ul></Card>
+          <Card><ul className="m-0 p-0 list-none">{items.map(i => <ItemRow key={i.itemId} i={i} decided={decided} onDecide={onDecide} onEdit={onEdit} busy={decide.isPending || edit.isPending} editNow={editId === i.itemId} onEditOpened={() => setEditId(null)} itemOpts={itemOpts} />)}</ul></Card>
         </>
       )}
 
