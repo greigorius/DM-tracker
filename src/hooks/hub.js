@@ -367,3 +367,33 @@ export function useSaveRegisterViews() {
     onSuccess: data => qc.setQueryData(viewsKey, data),
   });
 }
+
+// ── Triage › Positions (Claude) ──────────────────────────────────────────────
+// Each live item's position and blocker for one project. A run happens in the background, so the
+// query looks again every 5 s while one is going.
+const positionsKey = projectId => ['positions', projectId];
+export function usePositions(projectId) {
+  return useQuery({
+    queryKey: positionsKey(projectId),
+    queryFn: ({ signal }) => api(`/api/positions?project=${encodeURIComponent(projectId)}`, { signal }),
+    enabled: !!projectId,
+    refetchInterval: q => (q.state.data?.running ? 5000 : false),
+  });
+}
+export function useRunPositions(projectId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api('/api/positions/run', { method: 'POST', body: { projectId } }),
+    onSuccess: doc => qc.setQueryData(positionsKey(projectId), old => ({ ...(old || {}), ...doc, running: doc.running || new Date().toISOString() })),
+  });
+}
+export function useDecidePosition(projectId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: vars => api('/api/positions/decide', { method: 'POST', body: { projectId, ...vars } }),
+    onMutate: vars => qc.setQueryData(positionsKey(projectId), old => old && ({ ...old, decided: { ...(old.decided || {}), [vars.key]: { decision: vars.decision, at: new Date().toISOString() } } })),
+    onError: () => qc.invalidateQueries({ queryKey: positionsKey(projectId) }),
+    // a saved note or action is in Notion now: refresh what reads it
+    onSuccess: (_r, vars) => { if (vars.decision === 'accept') { qc.invalidateQueries({ queryKey: keys.snapshot('actions') }); qc.invalidateQueries({ queryKey: keys.snapshot('meetings') }); } },
+  });
+}

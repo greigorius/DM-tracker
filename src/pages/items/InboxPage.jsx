@@ -2,7 +2,7 @@
 // and to-do that is missing something it needs to be filed, newest first.
 // Missing fields are shown in red; filling the last one files the record. Each row is
 // linked to an item or filed to its project's Design Coordination item, and
-// leaves the list. Target: empty. The old tabbed lists live at /triage/lists.
+// leaves the list. Target: empty. At /triage/inbox (Triage › To file); the old tabbed lists live at /triage/lists.
 import { useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Trash2 } from 'lucide-react';

@@ -7,14 +7,14 @@ import { inboxRecords, INBOX_DBS } from '../../pages/items/inbox.js';
 import { preloadRoute } from '../../routes.jsx';
 import { cx } from './primitives.jsx';
 
-// Top level (workspace spec §2): log (Cockpit), file (Inbox), read (Brief),
+// Top level (workspace spec §2): log (Cockpit), triage (positions, filing), read (Brief),
 // work (Workspace), chase (Actions), dates (Programme), registers and reports. Sections with `tabs` show them as a second row.
 export const NAV = [
   { to: '/', label: 'Home', end: true },
   { to: '/cockpit', label: 'Cockpit', match: ['/cockpit'] },
   {
-    to: '/triage', label: 'Inbox', match: ['/triage'],
-    tabs: [{ to: '/triage', label: 'Inbox', end: true }, { to: '/triage/lists', label: 'Old lists' }],
+    to: '/triage', label: 'Triage', match: ['/triage'],
+    tabs: [{ to: '/triage', label: 'Positions', end: true }, { to: '/triage/inbox', label: 'To file' }, { to: '/triage/lists', label: 'Old lists' }],
   },
   { to: '/brief', label: 'Brief', match: ['/brief'] },
   { to: '/workspace/items', label: 'Workspace', match: ['/workspace'] },
