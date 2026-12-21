@@ -188,3 +188,19 @@ test("a suggestion's corrected text is what goes to Notion", async () => {
   await P.decide({ projectId: PID, key: note.key, decision: 'accept', edit: { text: 'Posts changing to 50×15 (not 15×50)' } }, { write });
   assert.equal(calls[0].text, 'Posts changing to 50×15 (not 15×50)');
 });
+
+test('a check moves onto an item as an editable note; a filing can go on another item', async () => {
+  let doc = await P.getPositions(PID);
+  const c = (doc.unmatched[0] || doc.checks[0]);
+  const r = await P.decide({ projectId: PID, key: c.key, decision: 'move', edit: { itemId: I20 } });
+  const n = r.item.suggestions.find(s => s.from === c.key);
+  assert.equal(n.kind, 'note'); assert.equal(n.text, c.text);
+  assert.equal(r.decided[c.key].decision, 'move');
+  await assert.rejects(P.decide({ projectId: PID, key: c.key, decision: 'move', edit: { itemId: 'nope' } }), /Pick an item/);
+  doc = await P.getPositions(PID);
+  if (doc.filing?.length) {
+    const sets = []; const write = { updateRecord: async (_t, id, b) => { sets.push(b.set.itemIds[0]); return {}; } };
+    await P.decide({ projectId: PID, key: doc.filing[0].key, decision: 'accept', edit: { itemId: I51 } }, { write });
+    assert.equal(sets[0], I51);
+  }
+});

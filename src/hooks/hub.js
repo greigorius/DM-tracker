@@ -394,7 +394,11 @@ export function useDecidePosition(projectId) {
     onMutate: vars => qc.setQueryData(positionsKey(projectId), old => old && ({ ...old, decided: { ...(old.decided || {}), [vars.key]: { decision: vars.decision, at: new Date().toISOString() } } })),
     onError: () => qc.invalidateQueries({ queryKey: positionsKey(projectId) }),
     // a saved note or action is in Notion now: refresh what reads it
-    onSuccess: (_r, vars) => { if (vars.decision === 'accept') { qc.invalidateQueries({ queryKey: keys.snapshot('actions') }); qc.invalidateQueries({ queryKey: keys.snapshot('meetings') }); } },
+    onSuccess: (r, vars) => {
+      // a moved point is now a note on its item: show it there
+      if (vars.decision === 'move' && r?.item) qc.setQueryData(positionsKey(projectId), old => old && ({ ...old, items: old.items.map(i => (i.itemId === r.item.itemId ? r.item : i)) }));
+      if (vars.decision === 'accept') { qc.invalidateQueries({ queryKey: keys.snapshot('actions') }); qc.invalidateQueries({ queryKey: keys.snapshot('meetings') }); }
+    },
   });
 }
 // Correct an item's position or blocker line (meeting transcripts mishear); kept for the next run

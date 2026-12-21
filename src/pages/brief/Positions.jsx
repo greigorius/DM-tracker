@@ -3,8 +3,9 @@
 // (hub-core/positions.js). What the meetings said that Notion doesn't hold yet comes as suggestions:
 // tick to save it to Notion, × to drop it. "Please check" lists what Claude had to guess or found
 // disagreeing. Every line can be corrected (meeting transcripts mishear): a corrected position or
-// blocker is kept and passed to the next run as right; a suggestion's text is saved as edited. Runs itself each weekday morning once a project has been run; Update runs it now.
-import { useMemo, useState } from 'react';
+// blocker is kept and passed to the next run as right; a suggestion's text is saved as edited. A "Please
+// check" point can open its item's editor or move onto an item as a note; an action to file can go on another item. Runs itself each weekday morning once a project has been run; Update runs it now.
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, X, RefreshCw, Copy, Printer, ChevronDown, ChevronRight, Pencil } from 'lucide-react';
 import { Card, Badge, Button, useToast, cx } from '../../components/ui/index.js';
@@ -50,8 +51,9 @@ function Suggestion({ s, onDecide, busy }) {
   );
 }
 
-function ItemRow({ i, decided, onDecide, busy, onEdit }) {
+function ItemRow({ i, decided, onDecide, busy, onEdit, editNow, onEditOpened }) {
   const [editing, setEditing] = useState(false);
+  useEffect(() => { if (editNow) { start(); onEditOpened(); } }, [editNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const [pos, setPos] = useState(i.position || '');
   const [blk, setBlk] = useState(i.blocker || '');
   const start = () => { setPos(i.position || ''); setBlk(i.blocker || ''); setEditing(true); };
@@ -59,7 +61,7 @@ function ItemRow({ i, decided, onDecide, busy, onEdit }) {
   const open = (i.suggestions || []).filter(s => !decided[s.key]);
   const saved = (i.suggestions || []).filter(s => decided[s.key]?.decision === 'accept').length;
   return (
-    <li className="px-4 py-3 border-b border-line last:border-b-0 flex flex-col gap-1">
+    <li id={`pos-${i.itemId}`} className="px-4 py-3 border-b border-line last:border-b-0 flex flex-col gap-1 scroll-mt-4">
       <div className="flex flex-wrap items-baseline gap-2">
         <Link to={`/workspace/items?item=${i.itemId}`} className="text-[15px] font-semibold text-text no-underline hover:underline">{i.name}</Link>
         {i.status && <span className="font-mono text-[11px] text-muted">{i.status}</span>}
@@ -98,6 +100,8 @@ export function Positions({ project }) {
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
   const [showMeetings, setShowMeetings] = useState(false);
+  const [editId, setEditId] = useState(null);
+  const [fileTo, setFileTo] = useState({});
   const decided = doc?.decided || {};
 
   const items = useMemo(() => {
@@ -110,8 +114,8 @@ export function Positions({ project }) {
   if (isPending) return <Card className="p-6 text-[14px] text-muted">Loading…</Card>;
   if (error) return <Card className="p-6 text-[14px] text-danger">{error.message}</Card>;
 
-  const onDecide = (key, decision, edit) => decide.mutate({ key, decision, edit }, {
-    onSuccess: () => { if (decision === 'accept') toast.show('Saved to Notion'); },
+  const onDecide = (key, decision, edit, then) => decide.mutate({ key, decision, edit }, {
+    onSuccess: () => { if (decision === 'accept') toast.show('Saved to Notion'); if (decision === 'move') toast.show('Moved: edit and tick it on the item'); then?.(); },
     onError: e => toast.show(`Not saved: ${e.message}`, { tone: 'danger' }),
   });
   const onEdit = (vars, done) => edit.mutate(vars, { onSuccess: () => { done(); toast.show('Corrected'); }, onError: e => toast.show(`Not saved: ${e.message}`, { tone: 'danger' }) });
@@ -119,6 +123,13 @@ export function Positions({ project }) {
   const running = !!doc?.running || run.isPending;
   const checks = [...(doc?.checks || []), ...(doc?.unmatched || []).map(u => ({ ...u, unmatched: true }))].filter(c => !decided[c.key]);
   const filing = (doc?.filing || []).filter(f => !decided[f.key]);
+  const itemOpts = (doc?.items || []).map(i => ({ value: i.itemId, label: i.name }));
+  // open an item's editor (or just show it) from the sections above
+  const openItem = (id, edit = true) => {
+    setFilter('all'); setQ('');
+    if (edit) setEditId(id);
+    setTimeout(() => document.getElementById(`pos-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  };
   const meetings = doc?.meetings || [];
   const read = meetings.filter(m => m.relevant !== false && !m.empty).length;
   const toTick = (doc?.items || []).reduce((n, i) => n + (i.suggestions || []).filter(s => !decided[s.key]).length, 0) + filing.length;
@@ -146,12 +157,18 @@ export function Positions({ project }) {
         <Card className="p-4">
           <h3 className="m-0 mb-2 text-[15px] font-semibold text-text">Please check</h3>
           <ul className="m-0 p-0 list-none flex flex-col gap-1">
-            {checks.map(c => (
-              <li key={c.key} className="flex items-start gap-2">
-                <span className="text-[14px] text-text-2 flex-1">{c.unmatched && <Badge className="mr-2">not matched</Badge>}{c.text}</span>
-                <button type="button" className={iconBtn} title="Done" aria-label="Done with this point" onClick={() => onDecide(c.key, 'dismiss')}><Check size={16} /></button>
-              </li>
-            ))}
+            {checks.map(c => {
+              const on = c.itemId && doc.items.find(i => i.itemId === c.itemId);
+              return (
+                <li key={c.key} className="flex flex-wrap items-center gap-2 py-1">
+                  <span className="text-[14px] text-text-2 flex-1 basis-[16rem]">{c.unmatched && <Badge className="mr-2">not matched</Badge>}{c.text}</span>
+                  {on && <button type="button" className={iconBtn} title={`Correct ${on.name}`} aria-label={`Correct ${on.name}`} onClick={() => openItem(on.itemId)}><Pencil size={15} /></button>}
+                  <Sel label="Move to an item as a note" blank="Move to item…" value="" options={itemOpts} className="max-w-[200px]"
+                    onChange={v => v && onDecide(c.key, 'move', { itemId: v }, () => openItem(v, false))} />
+                  <button type="button" className={iconBtn} title="Done" aria-label="Done with this point" onClick={() => onDecide(c.key, 'dismiss')}><Check size={16} /></button>
+                </li>
+              );
+            })}
           </ul>
         </Card>
       )}
@@ -162,8 +179,11 @@ export function Positions({ project }) {
           <ul className="m-0 p-0 list-none flex flex-col gap-1">
             {filing.map(f => (
               <li key={f.key} className="flex flex-wrap items-center gap-2">
-                <span className="text-[14px] text-text flex-1 basis-[14rem]">{f.action} <span className="text-muted">→ {f.item}</span></span>
-                <button type="button" className={iconBtn} title="File it" aria-label={`File on ${f.item}`} onClick={() => onDecide(f.key, 'accept')}><Check size={16} /></button>
+                <span className="text-[14px] text-text flex-1 basis-[14rem]">{f.action}</span>
+                <Sel label="File on item" blank="Pick an item" value={fileTo[f.key] ?? f.itemId} options={itemOpts} className="max-w-[240px]"
+                  onChange={v => setFileTo(m => ({ ...m, [f.key]: v }))} />
+                <button type="button" className={iconBtn} title="File it" aria-label="File it on that item" disabled={!(fileTo[f.key] ?? f.itemId)}
+                  onClick={() => onDecide(f.key, 'accept', (fileTo[f.key] ?? f.itemId) !== f.itemId ? { itemId: fileTo[f.key] } : undefined)}><Check size={16} /></button>
                 <button type="button" className={iconBtn} title="Leave it" aria-label="Leave it unfiled" onClick={() => onDecide(f.key, 'dismiss')}><X size={16} /></button>
               </li>
             ))}
@@ -181,7 +201,7 @@ export function Positions({ project }) {
             ))}
             <span className="ml-auto font-mono text-[12px] text-muted">{items.length} of {doc.items.length} items</span>
           </div>
-          <Card><ul className="m-0 p-0 list-none">{items.map(i => <ItemRow key={i.itemId} i={i} decided={decided} onDecide={onDecide} onEdit={onEdit} busy={decide.isPending || edit.isPending} />)}</ul></Card>
+          <Card><ul className="m-0 p-0 list-none">{items.map(i => <ItemRow key={i.itemId} i={i} decided={decided} onDecide={onDecide} onEdit={onEdit} busy={decide.isPending || edit.isPending} editNow={editId === i.itemId} onEditOpened={() => setEditId(null)} />)}</ul></Card>
         </>
       )}
 

@@ -311,7 +311,7 @@ export async function editLine(body) {
 // the meeting it came from with the project and item, so it's filed from then on. dismiss: hide it.
 export async function decide(body, { write } = {}) {
   const { projectId, key, decision, edit } = body || {};
-  if (!projectId || !key || !['accept', 'dismiss'].includes(decision)) throw fail('projectId, key and decision (accept or dismiss) are needed', 400);
+  if (!projectId || !key || !['accept', 'dismiss', 'move'].includes(decision)) throw fail('projectId, key and decision (accept, dismiss or move) are needed', 400);
   const store = await getHubStore();
   const doc = await store.getJSON(KEY(projectId));
   if (!doc) throw fail('No positions for that project yet', 404);
@@ -320,6 +320,19 @@ export async function decide(body, { write } = {}) {
   const other = doc.checks?.find(c => c.key === key) || doc.unmatched?.find(u => u.key === key);
   if (!sugg && !file && !other) throw fail('That suggestion is no longer in the list', 404);
   let result = null;
+  // move: a "Please check" or not-matched point becomes a note on the item you pick, to edit and tick there
+  if (decision === 'move') {
+    const target = doc.items?.find(i => same(i.itemId, edit?.itemId));
+    if (!other || !target) throw fail('Pick an item on this list to move it to', 400);
+    const text = String(edit?.text || other.text).trim();
+    const moved = { key: keyOf('m', key, target.itemId), kind: 'note', text, with: 'DM', due: null, meetingId: other.meetingId || null, from: key };
+    const fresh = (await store.getJSON(KEY(projectId))) || doc;
+    const into = fresh.items.find(i => same(i.itemId, target.itemId));
+    into.suggestions = [...(into.suggestions || []).filter(x => x.key !== moved.key), moved];
+    fresh.decided = { ...(fresh.decided || {}), [key]: { decision, at: new Date().toISOString(), itemId: target.itemId } };
+    await store.setJSON(KEY(projectId), fresh);
+    return { ok: true, decided: fresh.decided, item: into };
+  }
   if (decision === 'accept') {
     const w = write || await import('./write.js');
     if (sugg) {
@@ -331,7 +344,9 @@ export async function decide(body, { write } = {}) {
       });
       if (s.meetingId) await tagMeeting(w, s.meetingId, projectId, s.itemId);
     } else if (file) {
-      result = await w.updateRecord('actions', file.actionId, { set: { itemIds: [file.itemId] } });
+      // you can pick a different item than Claude's guess
+      const to = edit?.itemId && doc.items?.find(i => same(i.itemId, edit.itemId)) ? edit.itemId : file.itemId;
+      result = await w.updateRecord('actions', file.actionId, { set: { itemIds: [to] } });
     }
   }
   const fresh = (await store.getJSON(KEY(projectId))) || doc;
