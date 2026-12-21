@@ -7,9 +7,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronDown, ChevronRight, ClipboardList, Download, FileText, Pin, X } from 'lucide-react';
 import { PageShell, Card, Badge, SkeletonRows, SidePeek, useToast, cx } from '../../components/ui/index.js';
 import { ToolbarSelect, SearchBox } from '../../components/ui/table.jsx';
-import { useBootstrap } from '../../hooks/hub.js';
-import { ItemPanel } from '../items/ItemPanel.jsx';
-import { bicContext } from '../../../hub-core/item-bic.js';
+import { ItemPeek, useItemPeekParams } from './ItemPeek.jsx';
 import { filterLanes } from '../../../hub-core/home.js';
 import { useHomeModel, rememberProject } from './useHomeModel.js';
 import { revisedRows } from '../../../hub-core/programme/revised.js';
@@ -50,7 +48,7 @@ function nextRev(lane) {
   return hit?.next.rev || null;
 }
 
-function DrawingRows({ lane }) {
+function DrawingRows({ lane, onOpen }) {
   if (!lane.drawings.length) return <tr><td colSpan={9} className="px-4 py-3 text-[13px] text-muted bg-ground">No drawings on this lane.</td></tr>;
   const head = (
     <tr key="head" className="bg-ground border-b border-line/60 font-mono text-[10px] uppercase tracking-[0.08em] text-muted">
@@ -60,7 +58,7 @@ function DrawingRows({ lane }) {
     </tr>
   );
   return [head, ...lane.drawings.map(d => (
-    <tr key={d.id} className="bg-ground border-b border-line/60 text-[13px]">
+    <tr key={d.id} onClick={() => onOpen(d.id)} title="Open the item's drawings" className="bg-ground border-b border-line/60 text-[13px] cursor-pointer hover:bg-surface-hi">
       <td className="pl-10 pr-3 py-2 font-mono text-[12px] whitespace-nowrap">{d.no}</td>
       <td className="px-3 py-2 text-text-2 max-w-[280px] truncate" title={d.name}>{d.name || '—'}</td>
       <td className="px-3 py-2 font-mono text-[12px] whitespace-nowrap" colSpan={2}>
@@ -85,12 +83,13 @@ export default function HomePage() {
     return n;
   }, { replace }), [setParams]);
   const setP = useCallback((k, v, replace = true) => setMany({ [k]: v }, replace), [setMany]);
-  const metric = params.get('f') || '', sort = params.get('sort') || '', open = params.get('item') || '';
+  const metric = params.get('f') || '', sort = params.get('sort') || '';
   const [q, setQ] = useState('');
   const [expanded, setExpanded] = useState(() => new Set());
 
-  const { s, d, dates, today, options, project, projectName: pname, model, loading } = useHomeModel(params.get('project') || '');
-  const { data: boot } = useBootstrap();
+  const hm = useHomeModel(params.get('project') || '');
+  const { s, dates, today, options, project, projectName: pname, model, loading } = hm;
+  const peek = useItemPeekParams(params, setParams);
 
   const lanes = useMemo(() => {
     if (!model) return [];
@@ -103,9 +102,6 @@ export default function HomePage() {
   const toggle = key => setExpanded(cur => { const n = new Set(cur); if (n.has(key)) n.delete(key); else n.add(key); return n; });
   const allOpen = lanes.length > 0 && lanes.every(l => expanded.has(l.key));
 
-  // Item panel (the Items page's), in a side peek
-  const bicCtx = useMemo(() => bicContext(d.all), [d.all]);
-  const openItem = open ? d.all.tasks.find(t => t.id === open) : null;
 
   // Revised programme for issue: this project's items, one row per lane
   const toast = useToast();
@@ -162,7 +158,7 @@ export default function HomePage() {
             {model.metrics.map(m => <Tile key={m.key} m={m} on={metric === m.key} onClick={() => setP('f', metric === m.key ? '' : m.key)} />)}
           </section>
 
-          <Card className="overflow-x-auto">
+          <Card className="max-lg:overflow-x-auto">
             <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-line">
               <h2 className="m-0 font-mono text-[12px] font-medium uppercase tracking-[0.14em] text-text-2">Release schedule</h2>
               <span className="font-mono text-[12px] text-muted">{lanes.length} of {model.lanes.length} lanes · slip in working days vs baseline · <i>italic</i> = forecast</span>
@@ -176,15 +172,15 @@ export default function HomePage() {
               <table className="w-full border-collapse text-[14px]">
                 <thead>
                   <tr className="text-left font-mono text-[11px] uppercase tracking-[0.08em] text-muted border-b border-line">
-                    <th className="px-4 py-2 font-normal">Item / lane</th>
-                    <th className="px-3 py-2 font-normal">Next release</th>
-                    <th className="px-3 py-2 font-normal">Baseline</th>
-                    <th className="px-3 py-2 font-normal text-right">Slip</th>
-                    <th className="px-3 py-2 font-normal">Out with client</th>
-                    <th className="px-3 py-2 font-normal">Production</th>
-                    <th className="px-3 py-2 font-normal text-right">Slip</th>
-                    <th className="px-3 py-2 font-normal">Sits with</th>
-                    <th className="px-3 py-2 font-normal">Blocker</th>
+                    <th className="px-4 py-2 font-normal lg:sticky lg:top-[var(--hub-top,0px)] lg:z-10 bg-surface">Item / lane</th>
+                    <th className="px-3 py-2 font-normal lg:sticky lg:top-[var(--hub-top,0px)] lg:z-10 bg-surface">Next release</th>
+                    <th className="px-3 py-2 font-normal lg:sticky lg:top-[var(--hub-top,0px)] lg:z-10 bg-surface">Baseline</th>
+                    <th className="px-3 py-2 font-normal lg:sticky lg:top-[var(--hub-top,0px)] lg:z-10 bg-surface text-right">Slip</th>
+                    <th className="px-3 py-2 font-normal lg:sticky lg:top-[var(--hub-top,0px)] lg:z-10 bg-surface">Out with client</th>
+                    <th className="px-3 py-2 font-normal lg:sticky lg:top-[var(--hub-top,0px)] lg:z-10 bg-surface">Production</th>
+                    <th className="px-3 py-2 font-normal lg:sticky lg:top-[var(--hub-top,0px)] lg:z-10 bg-surface text-right">Slip</th>
+                    <th className="px-3 py-2 font-normal lg:sticky lg:top-[var(--hub-top,0px)] lg:z-10 bg-surface">Sits with</th>
+                    <th className="px-3 py-2 font-normal lg:sticky lg:top-[var(--hub-top,0px)] lg:z-10 bg-surface">Blocker</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -193,7 +189,7 @@ export default function HomePage() {
                     const late = l.behind || l.overdue;
                     return (
                       <Fragment key={l.key}>
-                        <tr onClick={() => setP('item', l.itemId, false)} className={cx('border-b border-line cursor-pointer hover:bg-surface-hi', open === l.itemId && 'bg-surface-hi')}>
+                        <tr onClick={e => peek.open(l.itemId, e.target.closest('td')?.dataset.focus || '')} className={cx('border-b border-line cursor-pointer hover:bg-surface-hi', peek.item === l.itemId && 'bg-surface-hi')}>
                           <td className="px-4 py-2.5 min-w-[260px]">
                             <span className="flex items-start gap-2">
                               <button type="button" onClick={e => { e.stopPropagation(); toggle(l.key); }} aria-expanded={isOpen}
@@ -212,7 +208,7 @@ export default function HomePage() {
                               </span>
                             </span>
                           </td>
-                          <td className="px-3 py-2.5 whitespace-nowrap">
+                          <td data-focus="programme" className="px-3 py-2.5 whitespace-nowrap">
                             {l.next ? (
                               <span className="flex flex-col">
                                 <span className="font-mono text-[13px]"><i>{fmt(l.next.date)}</i>{l.next.pinned && <Pin size={11} className="inline ml-1 text-accent" aria-label="pinned" />}</span>
@@ -220,21 +216,21 @@ export default function HomePage() {
                               </span>
                             ) : <span className="font-mono text-[12px] text-muted">all issued</span>}
                           </td>
-                          <td className="px-3 py-2.5 font-mono text-[13px] text-text-2 whitespace-nowrap">{l.next?.baseline ? fmt(l.next.baseline) : '—'}</td>
-                          <td className="px-3 py-2.5 text-right"><Slip v={l.next?.slip} reissue={l.next?.reissue} /></td>
-                          <td className="px-3 py-2.5 font-mono text-[12px] whitespace-nowrap">
+                          <td data-focus="programme" className="px-3 py-2.5 font-mono text-[13px] text-text-2 whitespace-nowrap">{l.next?.baseline ? fmt(l.next.baseline) : '—'}</td>
+                          <td data-focus="programme" className="px-3 py-2.5 text-right"><Slip v={l.next?.slip} reissue={l.next?.reissue} /></td>
+                          <td data-focus="drawings" className="px-3 py-2.5 font-mono text-[12px] whitespace-nowrap">
                             {l.awaiting ? <span className="flex flex-col"><span>{l.awaiting.stage} since {fmt(l.awaiting.since)}</span>{l.awaiting.due && <span className="text-muted">back <i>{fmt(l.awaiting.due)}</i></span>}</span> : <span className="text-muted">—</span>}
                           </td>
-                          <td className="px-3 py-2.5 font-mono text-[13px] whitespace-nowrap">
+                          <td data-focus="programme" className="px-3 py-2.5 font-mono text-[13px] whitespace-nowrap">
                             {l.production?.date ? <>{l.production.actual ? fmt(l.production.date) : <i>{fmt(l.production.date)}</i>}{l.production.pinned && <Pin size={11} className="inline ml-1 text-accent" aria-label="pinned" />}</> : '—'}
                           </td>
-                          <td className="px-3 py-2.5 text-right"><Slip v={l.production?.slip} /></td>
+                          <td data-focus="programme" className="px-3 py-2.5 text-right"><Slip v={l.production?.slip} /></td>
                           <td className="px-3 py-2.5 text-[13px] text-text-2 whitespace-nowrap">{l.bic || '—'}</td>
-                          <td className="px-3 py-2.5 text-[13px] text-text-2 max-w-[300px]">
+                          <td data-focus="blockers" className="px-3 py-2.5 text-[13px] text-text-2 max-w-[300px]">
                             <span className="line-clamp-2" title={l.blocker || l.reissueReason}>{l.blocker || (l.reissueReason ? `Reissue: ${l.reissueReason}` : '—')}</span>
                           </td>
                         </tr>
-                        {isOpen && <DrawingRows lane={l} />}
+                        {isOpen && <DrawingRows lane={l} onOpen={id => peek.open(l.itemId, 'drawings', id)} />}
                       </Fragment>
                     );
                   })}
@@ -245,11 +241,7 @@ export default function HomePage() {
         </>
       )}
 
-      {openItem && (
-        <SidePeek wide title={openItem.title || 'Item'} subtitle={pname} onClose={() => setP('item', '', false)}>
-          <ItemPanel key={openItem.id} item={openItem} d={d} prog={null} todos={s.todo || []} lookups={boot?.lookups || {}} bicCtx={bicCtx} isCoord={false} dates={dates} />
-        </SidePeek>
-      )}
+      <ItemPeek peek={peek} hm={hm} subtitle={pname} />
     </PageShell>
   );
 }

@@ -8,6 +8,9 @@
 
 import { isOpenAction, isOpenRfi, isOpenVc } from './derive.js';
 import { addWD, toISO, wdBetween } from './programme/schedule.js';
+import { reportEmail, uk, slipTxt } from './report.js';
+
+export { uk };
 
 const REV_STAGE = { s4: 'S4', s5: 'S5', c01: 'A4.5' };
 const INTERNAL = /^(DM|DT)$/i;
@@ -33,8 +36,9 @@ function sets(lanes, revs, pick) {
           if (!hit) continue;
           const stage = k === 'c01' && rv.prd?.length ? 'PRD' : stage0;
           const key = `${l.key}|${stage}|${e.rev}|${hit.date}|${hit.grade || ''}`;
-          if (!out.has(key)) out.set(key, { item: laneName(l), stage: `${stage}${e.rev ? ` ${e.rev}` : ''}`, date: hit.date, grade: hit.grade || null, issued: e.issued?.date || null, nos: [] });
+          if (!out.has(key)) out.set(key, { item: laneName(l), itemId: l.itemId, stage: `${stage}${e.rev ? ` ${e.rev}` : ''}`, date: hit.date, grade: hit.grade || null, issued: e.issued?.date || null, nos: [], ids: [] });
           out.get(key).nos.push(d.no);
+          out.get(key).ids.push(d.id);
         }
       }
     }
@@ -56,6 +60,10 @@ export function weeklyModel({ model, revs = new Map(), actions = [], rfis = [], 
   const ids = new Set(model.lanes.map(l => l.itemId));
   const mine = r => (r.itemIds || []).some(id => ids.has(id));
   const lanes = model.lanes;
+  const ofProject = r => (r.itemIds || []).filter(id => ids.has(id));
+  const short = t => t.split(' - ').slice(0, 2).join(' - ');
+  const names = r => ofProject(r).map(id => itemName.get(id)).filter(Boolean).map(short).join(', ');
+  const link = r => ({ id: r.id, itemId: ofProject(r)[0] });
 
   const issued = sets(lanes, revs, e => (e.issued?.kind === 'act' && inWeek(e.issued.date, from, to) ? { date: e.issued.date } : null));
   const returned = sets(lanes, revs, e => (e.result?.kind === 'act' && inWeek(e.result.date, from, to) ? { date: e.result.date, grade: e.result.grade || '' } : null));
@@ -63,7 +71,7 @@ export function weeklyModel({ model, revs = new Map(), actions = [], rfis = [], 
   for (const r of returned) { const g = r.grade || '—'; grades[g] = (grades[g] || 0) + r.count; }
 
   const behind = lanes.filter(l => l.behind).map(l => ({
-    item: laneName(l), next: l.next ? `${l.next.label}${l.next.reissue ? ' reissue' : ''}` : '', nextDate: l.next?.date || null,
+    item: laneName(l), itemId: l.itemId, next: l.next ? `${l.next.label}${l.next.reissue ? ' reissue' : ''}` : '', nextDate: l.next?.date || null,
     nextSlip: l.next?.slip ?? null, production: l.production?.date || null, prodSlip: l.production?.slip ?? null, with: who(l.bic),
   })).sort((a, b) => Math.max(b.prodSlip ?? 0, b.nextSlip ?? 0) - Math.max(a.prodSlip ?? 0, a.nextSlip ?? 0));
 
@@ -71,10 +79,10 @@ export function weeklyModel({ model, revs = new Map(), actions = [], rfis = [], 
     const due = l.drawings.filter(d => d.next && d.next.date > to && d.next.date <= nextTo);
     if (!due.length) return null;
     const date = due.map(d => d.next.date).sort()[0];
-    return { item: laneName(l), date, what: [...new Set(due.map(d => `${d.next.stage}${d.next.rev ? ` ${d.next.rev}` : ''}`))].join(', '), count: due.length };
+    return { item: laneName(l), itemId: l.itemId, date, what: [...new Set(due.map(d => `${d.next.stage}${d.next.rev ? ` ${d.next.rev}` : ''}`))].join(', '), count: due.length };
   }).filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
 
-  const blockers = lanes.filter(l => l.blocker).map(l => ({ item: laneName(l), text: l.blocker, with: who(l.bic) }));
+  const blockers = lanes.filter(l => l.blocker).map(l => ({ item: laneName(l), itemId: l.itemId, text: l.blocker, with: who(l.bic) }));
 
   const outstanding = lanes.flatMap(l => l.drawings.filter(d => d.awaiting).map(d => ({ lane: l, d })));
   const oldest = outstanding.reduce((m, x) => Math.max(m, x.d.waitingDays), 0);
@@ -83,18 +91,18 @@ export function weeklyModel({ model, revs = new Map(), actions = [], rfis = [], 
   const vc = variations.filter(v => !v.archived && mine(v));
   const queries = {
     raised: [
-      ...rf.filter(r => inWeek(r.raised, from, to)).map(r => ({ ref: `RFI-${String(r.number ?? '?').padStart(3, '0')}`, title: r.title || '', item: itemName.get(r.itemIds?.[0]) || '', with: who(r.bic) })),
-      ...vc.filter(v => inWeek(v.requested || (v.createdAt || '').slice(0, 10), from, to)).map(v => ({ ref: v.code || `VC-${v.number ?? '?'}`, title: v.title || '', item: itemName.get(v.itemIds?.[0]) || '', with: who(v.bic) })),
+      ...rf.filter(r => inWeek(r.raised, from, to)).map(r => ({ ref: `RFI-${String(r.number ?? '?').padStart(3, '0')}`, title: r.title || '', item: names(r), ...link(r), with: who(r.bic) })),
+      ...vc.filter(v => inWeek(v.requested || (v.createdAt || '').slice(0, 10), from, to)).map(v => ({ ref: v.code || `VC-${v.number ?? '?'}`, title: v.title || '', item: names(v), ...link(v), with: who(v.bic) })),
     ],
-    closed: rf.filter(r => inWeek(r.closed || r.answered || r.responded, from, to) && !isOpenRfi(r)).map(r => ({ ref: `RFI-${String(r.number ?? '?').padStart(3, '0')}`, title: r.title || '', item: itemName.get(r.itemIds?.[0]) || '' })),
+    closed: rf.filter(r => inWeek(r.closed || r.answered || r.responded, from, to) && !isOpenRfi(r)).map(r => ({ ref: `RFI-${String(r.number ?? '?').padStart(3, '0')}`, title: r.title || '', item: names(r), ...link(r) })),
     open: rf.filter(isOpenRfi).length + vc.filter(isOpenVc).length,
     overdue: rf.filter(r => isOpenRfi(r) && r.due && r.due < to).length,
   };
 
   const act = actions.filter(a => !a.archived && a.type !== 'Note' && mine(a));
   const actionsW = {
-    raised: act.filter(a => inWeek((a.createdAt || '').slice(0, 10), from, to)).map(a => ({ title: a.title || '', item: itemName.get(a.itemIds?.[0]) || '', with: who(a.bic), due: a.due || null })),
-    closed: act.filter(a => a.done && inWeek(a.closedOn, from, to)).map(a => ({ title: a.title || '', item: itemName.get(a.itemIds?.[0]) || '', with: who(a.bic) })),
+    raised: act.filter(a => inWeek((a.createdAt || '').slice(0, 10), from, to)).map(a => ({ title: a.title || '', item: names(a), ...link(a), with: who(a.bic), due: a.due || null })),
+    closed: act.filter(a => a.done && inWeek(a.closedOn, from, to)).map(a => ({ title: a.title || '', item: names(a), ...link(a), with: who(a.bic) })),
     open: act.filter(isOpenAction).length,
     overdue: act.filter(a => isOpenAction(a) && a.due && a.due < to).length,
   };
@@ -111,20 +119,11 @@ export function weeklyModel({ model, revs = new Map(), actions = [], rfis = [], 
   return { audience, from, to, nextTo, summary, issued, returned, behind, comingUp, blockers, queries, actions: actionsW, oldestDays: oldest, workingDays: wdBetween(from, to) + 1 };
 }
 
-// ── Email / print rendering (inline styles, tables only) ───────────────────
-const FONT = 'Arial, Helvetica, sans-serif';
-const C = { ink: '#1f2933', muted: '#5f6b7a', line: '#c9d0d8', head: '#eef1f4', bar: '#1f2933', red: '#b42318', ok: '#1a7f37', soft: '#f6f7f9' };
-const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-export const uk = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '');
-const slipTxt = v => (v == null ? '—' : v > 0 ? `+${v} WD` : v === 0 ? 'on baseline' : `${v} WD`);
-const font = (html, { color = C.ink, size = 13, bold = false } = {}) => `<font face="${FONT}" color="${color}"><span style="color:${color};font-family:${FONT};font-size:${size}px;${bold ? 'font-weight:bold;' : ''}">${html}</span></font>`;
-const cell = (html, { w, color, bold, nowrap, head } = {}) => `<${head ? 'th' : 'td'}${w ? ` width="${w}"` : ''}${head ? ` bgcolor="${C.head}"` : ''} align="left" valign="top" style="border:1px solid ${C.line};padding:6px 8px;text-align:left;vertical-align:top;${head ? `background-color:${C.head};` : ''}${nowrap ? 'white-space:nowrap;' : ''}">${font(html, { color: head ? C.muted : color || C.ink, size: head ? 12 : 13, bold: bold || head })}</${head ? 'th' : 'td'}>`;
-const table = (cols, rows) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:820px;border-collapse:collapse;margin:0 0 4px 0;"><tr>${cols.map(c => cell(esc(c.label), { w: c.w, head: true })).join('')}</tr>${rows.join('')}</table>`;
-const h = (title, note = '') => `<p style="margin:18px 0 6px 0;">${font(esc(title), { size: 15, bold: true })}${note ? font(`&nbsp;&nbsp;${esc(note)}`, { color: C.muted, size: 13 }) : ''}</p>`;
-const none = t => `<p style="margin:0 0 4px 0;">${font(esc(t), { color: C.muted })}</p>`;
+// ── Sections: shared by the page (clickable rows) and the email ─────────────
+const red = (cond, text, bold = cond) => (cond ? { text, tone: 'red', bold } : text);
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
-/** One-paragraph summary of the week, in words. */
+/** One paragraph summary of the week, in words. */
 export function weeklySummary(w) {
   const s = w.summary;
   const g = Object.entries(s.grades).sort().map(([k, n]) => `${n} ${k}`).join(', ');
@@ -133,59 +132,44 @@ export function weeklySummary(w) {
     s.prodBehind ? `${plural(s.prodBehind, 'item lane')} ${s.prodBehind === 1 ? 'is' : 'are'} behind the baseline production date, the furthest by ${s.worst} working days.` : 'All production dates are on or ahead of baseline.',
     s.outstanding ? `${plural(s.outstanding, 'drawing')} ${s.outstanding === 1 ? 'is' : 'are'} out for review, the oldest for ${s.oldest} working days.` : 'No drawings are out for review.',
     s.comingUp ? `${plural(s.comingUp, 'drawing')} ${s.comingUp === 1 ? 'is' : 'are'} due to issue next week.` : '',
+    `Actions: ${w.actions.open} open${w.actions.overdue ? `, ${w.actions.overdue} overdue` : ''}; ${w.actions.raised.length} raised and ${w.actions.closed.length} closed this week.`,
   ].filter(Boolean).join(' ');
 }
 
-export function weeklyHtml(w, { project = '' } = {}) {
-  const parts = [`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:820px;border-collapse:collapse;"><tr><td bgcolor="${C.bar}" style="background-color:${C.bar};padding:10px 12px;">${font('Weekly design report', { color: '#ffffff', size: 15, bold: true })}${font(`&nbsp;&nbsp;·&nbsp;&nbsp;${esc(project)}&nbsp;&nbsp;·&nbsp;&nbsp;week ending ${uk(w.to)}`, { color: '#c9d1db', size: 14 })}</td></tr></table>`];
-  parts.push(`<p style="margin:12px 0 4px 0;max-width:820px;">${font(esc(weeklySummary(w)), { size: 14 })}</p>`);
-  const sets = (rows, withGrade) => table(
-    [{ label: 'Date', w: 76 }, { label: 'Item', w: 240 }, { label: 'Drawings' }, { label: 'Issue', w: 90 }, ...(withGrade ? [{ label: 'Grade', w: 60 }] : [])],
-    rows.map(r => `<tr>${cell(uk(r.date), { nowrap: true })}${cell(esc(r.item))}${cell(`${esc(r.drawings)}${r.count > 1 ? font(` (${r.count})`, { color: C.muted }) : ''}`)}${cell(esc(r.stage), { nowrap: true })}${withGrade ? cell(esc(r.grade || '—'), { bold: true, color: r.grade === 'C' ? C.red : C.ink }) : ''}</tr>`));
-
-  parts.push(h('Issued this week', `${uk(w.from)} – ${uk(w.to)}`));
-  parts.push(w.issued.length ? sets(w.issued, false) : none('Nothing issued this week.'));
-  parts.push(h('Returned this week'));
-  parts.push(w.returned.length ? sets(w.returned, true) : none('Nothing returned this week.'));
-
-  parts.push(h('Programme against baseline', `${w.behind.length} of ${w.summary.lanes} lanes behind`));
-  parts.push(w.behind.length ? table([{ label: 'Item', w: 260 }, { label: 'Next release' }, { label: 'Slip', w: 90 }, { label: 'Production', w: 90 }, { label: 'Slip', w: 90 }],
-    w.behind.map(r => `<tr>${cell(esc(r.item), { bold: true })}${cell(r.next ? `${esc(r.next)} ${uk(r.nextDate)}` : 'all issued')}${cell(slipTxt(r.nextSlip), { nowrap: true, color: (r.nextSlip ?? 0) > 0 ? C.red : C.ink })}${cell(uk(r.production) || '—', { nowrap: true })}${cell(slipTxt(r.prodSlip), { nowrap: true, color: (r.prodSlip ?? 0) > 0 ? C.red : C.ink, bold: (r.prodSlip ?? 0) > 0 })}</tr>`))
-    : none('Every lane is on or ahead of baseline.'));
-
-  parts.push(h('Next week', `to ${uk(w.nextTo)}`));
-  parts.push(w.comingUp.length ? table([{ label: 'Date', w: 76 }, { label: 'Item' }, { label: 'Issue', w: 160 }, { label: 'Drawings', w: 80 }],
-    w.comingUp.map(r => `<tr>${cell(uk(r.date), { nowrap: true, bold: true })}${cell(esc(r.item))}${cell(esc(r.what))}${cell(String(r.count))}</tr>`)) : none('No issues forecast next week.'));
-
-  if (w.blockers.length) {
-    parts.push(h('Blockers', `${w.blockers.length}`));
-    parts.push(table([{ label: 'Item', w: 260 }, { label: 'Blocker' }, { label: 'With', w: 130 }], w.blockers.map(r => `<tr>${cell(esc(r.item), { bold: true })}${cell(esc(r.text))}${cell(esc(r.with), { nowrap: true })}</tr>`)));
-  }
-
-  const q = w.queries;
-  parts.push(h('RFIs and variations', `${q.open} open${q.overdue ? ` · ${q.overdue} RFI${q.overdue === 1 ? '' : 's'} past response date` : ''}`));
-  if (q.raised.length) parts.push(table([{ label: 'Raised', w: 90 }, { label: 'Query' }, { label: 'Item', w: 220 }, { label: 'With', w: 110 }], q.raised.map(r => `<tr>${cell(esc(r.ref), { bold: true, nowrap: true })}${cell(esc(r.title))}${cell(esc(r.item))}${cell(esc(r.with), { nowrap: true })}</tr>`)));
-  if (q.closed.length) parts.push(table([{ label: 'Closed', w: 90 }, { label: 'Query' }, { label: 'Item', w: 220 }], q.closed.map(r => `<tr>${cell(esc(r.ref), { bold: true, nowrap: true })}${cell(esc(r.title))}${cell(esc(r.item))}</tr>`)));
-  if (!q.raised.length && !q.closed.length) parts.push(none('None raised or closed this week.'));
-
-  const a = w.actions;
-  parts.push(h('Actions', `${a.open} open${a.overdue ? ` · ${a.overdue} overdue` : ''} · ${a.raised.length} raised · ${a.closed.length} closed this week`));
-  if (w.audience === 'internal') {
-    if (a.closed.length) parts.push(table([{ label: 'Closed this week' }, { label: 'Item', w: 240 }, { label: 'With', w: 110 }], a.closed.map(r => `<tr>${cell(esc(r.title))}${cell(esc(r.item))}${cell(esc(r.with), { nowrap: true })}</tr>`)));
-    if (a.raised.length) parts.push(table([{ label: 'Raised this week' }, { label: 'Item', w: 240 }, { label: 'With', w: 110 }, { label: 'Due', w: 80 }], a.raised.map(r => `<tr>${cell(esc(r.title))}${cell(esc(r.item))}${cell(esc(r.with), { nowrap: true })}${cell(uk(r.due) || '—', { nowrap: true })}</tr>`)));
-  }
-  return `<div style="font-family:${FONT};font-size:14px;line-height:20px;color:${C.ink};">${parts.join('')}</div>`;
+/** The report's sections in order (empty ones left out); actions are listed only for the internal audience. */
+export function weeklySections(w) {
+  const sets = (rows, grade) => rows.map(r => ({ itemId: r.itemId, focus: 'drawings', rowId: r.ids?.[0], cells: [uk(r.date), r.item, `${r.drawings}${r.count > 1 ? ` (${r.count})` : ''}`, r.stage, ...(grade ? [red(r.grade === 'C', r.grade || '—', true)] : [])] }));
+  const setCols = grade => [{ label: 'Date', w: 76, nowrap: true }, { label: 'Item', w: 240 }, { label: 'Drawings' }, { label: 'Issue', w: 90, nowrap: true }, ...(grade ? [{ label: 'Grade', w: 60, nowrap: true }] : [])];
+  const q = w.queries, a = w.actions;
+  return [
+    { key: 'issued', title: 'Issued this week', note: `${uk(w.from)} – ${uk(w.to)}`, columns: setCols(false), rows: sets(w.issued, false) },
+    { key: 'returned', title: 'Returned this week', columns: setCols(true), rows: sets(w.returned, true) },
+    { key: 'behind', title: 'Programme against baseline', note: `${w.behind.length} of ${w.summary.lanes} lanes behind`,
+      columns: [{ label: 'Item', w: 260 }, { label: 'Next release' }, { label: 'Slip', w: 90, nowrap: true }, { label: 'Production', w: 90, nowrap: true }, { label: 'Slip', w: 90, nowrap: true }],
+      rows: w.behind.map(r => ({ itemId: r.itemId, focus: 'programme', cells: [{ text: r.item, bold: true }, r.next ? `${r.next} ${uk(r.nextDate)}` : 'all issued', red((r.nextSlip ?? 0) > 0, slipTxt(r.nextSlip), false), uk(r.production) || '—', red((r.prodSlip ?? 0) > 0, slipTxt(r.prodSlip))] })) },
+    { key: 'next', title: 'Next week', note: `to ${uk(w.nextTo)}`,
+      columns: [{ label: 'Date', w: 76, nowrap: true }, { label: 'Item' }, { label: 'Issue', w: 160 }, { label: 'Drawings', w: 80 }],
+      rows: w.comingUp.map(r => ({ itemId: r.itemId, focus: 'programme', cells: [{ text: uk(r.date), bold: true }, r.item, r.what, String(r.count)] })) },
+    { key: 'blockers', title: 'Blockers',
+      columns: [{ label: 'Item', w: 260 }, { label: 'Blocker' }, { label: 'With', w: 130, nowrap: true }],
+      rows: w.blockers.map(r => ({ itemId: r.itemId, focus: 'blockers', cells: [{ text: r.item, bold: true }, r.text, r.with] })) },
+    { key: 'queries', title: 'RFIs and variations raised or closed', note: `${q.open} open${q.overdue ? ` · ${q.overdue} past response date` : ''}`,
+      columns: [{ label: 'Ref', w: 80, nowrap: true }, { label: 'Query' }, { label: 'Item', w: 200 }, { label: 'This week', w: 90, nowrap: true }],
+      rows: [...q.raised.map(r => ({ ...r, what: 'Raised' })), ...q.closed.map(r => ({ ...r, what: 'Closed' }))].map(r => ({ itemId: r.itemId, focus: 'rfis', rowId: r.id, cells: [{ text: r.ref, bold: true }, r.title, r.item, r.what] })) },
+    ...(w.audience === 'internal' ? [
+      { key: 'actionsClosed', title: 'Actions closed this week', columns: [{ label: 'Action' }, { label: 'Item', w: 220 }, { label: 'With', w: 110, nowrap: true }],
+        rows: a.closed.map(r => ({ itemId: r.itemId, focus: 'actions', rowId: r.id, cells: [r.title, r.item, r.with] })) },
+      { key: 'actionsRaised', title: 'Actions raised this week', note: `${a.open} open · ${a.overdue} overdue`,
+        columns: [{ label: 'Action' }, { label: 'Item', w: 220 }, { label: 'With', w: 110, nowrap: true }, { label: 'Due', w: 80, nowrap: true }],
+        rows: a.raised.map(r => ({ itemId: r.itemId, focus: 'actions', rowId: r.id, cells: [r.title, r.item, r.with, red(!!(r.due && r.due < w.to), uk(r.due) || '—')] })) },
+    ] : []),
+  ].filter(s => s.rows.length);
 }
 
-export function weeklyText(w, { project = '' } = {}) {
-  const L = [`Weekly design report · ${project} · week ending ${uk(w.to)}`, '', weeklySummary(w), ''];
-  const sec = (title, rows, fn) => { L.push(title); if (!rows.length) L.push('  None'); for (const r of rows) L.push(`  • ${fn(r)}`); L.push(''); };
-  sec('Issued this week', w.issued, r => `${uk(r.date)} ${r.item}: ${r.drawings}${r.count > 1 ? ` (${r.count})` : ''} ${r.stage}`);
-  sec('Returned this week', w.returned, r => `${uk(r.date)} ${r.item}: ${r.drawings}${r.count > 1 ? ` (${r.count})` : ''} ${r.stage} — ${r.grade || '—'}`);
-  sec('Behind baseline', w.behind, r => `${r.item}: ${r.next ? `${r.next} ${uk(r.nextDate)} (${slipTxt(r.nextSlip)})` : 'all issued'}, production ${uk(r.production)} (${slipTxt(r.prodSlip)})`);
-  sec('Next week', w.comingUp, r => `${uk(r.date)} ${r.item}: ${r.what} · ${r.count} dwg`);
-  if (w.blockers.length) sec('Blockers', w.blockers, r => `${r.item}: ${r.text}${r.with ? ` [${r.with}]` : ''}`);
-  L.push(`RFIs and variations: ${w.queries.open} open, ${w.queries.raised.length} raised, ${w.queries.closed.length} closed this week`);
-  L.push(`Actions: ${w.actions.open} open, ${w.actions.overdue} overdue, ${w.actions.raised.length} raised, ${w.actions.closed.length} closed this week`);
-  return L.join('\n').trim();
+/** The email: pick sections by key (default all), bar, summary, greeting and sign-off. */
+export function weeklyEmail(w, { project = '', only, bar = true, summary = true, intro = '', outro = '' } = {}) {
+  const sections = weeklySections(w).filter(s => !only || only.includes(s.key));
+  return reportEmail({ title: 'Weekly design report', meta: [project, `week ending ${uk(w.to)}`].filter(Boolean).join(' · '), summary: summary ? weeklySummary(w) : '', sections, bar, intro, outro });
 }
+export const weeklyHtml = (w, o) => weeklyEmail(w, o).html;
+export const weeklyText = (w, o) => weeklyEmail(w, o).text;

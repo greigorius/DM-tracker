@@ -70,7 +70,7 @@ function BatchBar({ check, d, rows, onDone }) {
     if (ok === rows.length) { setValue(empty(check.fix)); onDone(); }
   };
   return (
-    <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 p-3 bg-surface-hi border-y border-accent">
+    <div className="sticky top-[var(--hub-top,0px)] z-20 flex flex-wrap items-center gap-2 p-3 bg-surface-hi border-y border-accent">
       <span className="font-semibold mr-1">{rows.length} selected</span>
       <FixControl check={check} d={d} value={value} onChange={setValue} />
       <span className="ml-auto flex gap-2">

@@ -61,7 +61,7 @@ function Section({ title, empty, children }) {
 function RfiLine({ r, holding, lookups, t }) {
   const save = useSave('rfis');
   return (
-    <li className={cx('flex flex-col gap-1 pl-3 border-l-2', holding ? 'border-danger' : 'border-line')}>
+    <li data-row={r.id} className={cx('flex flex-col gap-1 pl-3 border-l-2', holding ? 'border-danger' : 'border-line')}>
       <span className="text-[14px]">
         <Ext href={r.url}>{`RFI-${String(r.number ?? '?').padStart(3, '0')} ${r.title || ''}`}</Ext>{' '}
         {holding && <Badge tone="danger">Holding</Badge>}
@@ -83,7 +83,7 @@ function VcLine({ v, holding, lookups, t }) {
   const byType = PAUSE_TYPES.has(v.type);
   const pauses = v.pauseOverride === 'Pauses' || (!v.pauseOverride && byType);
   return (
-    <li className={cx('flex flex-col gap-1 pl-3 border-l-2', holding ? 'border-danger' : 'border-line')}>
+    <li data-row={v.id} className={cx('flex flex-col gap-1 pl-3 border-l-2', holding ? 'border-danger' : 'border-line')}>
       <span className="text-[14px]">
         <Ext href={v.url}>{[v.code, v.title].filter(Boolean).join(' ') || 'Untitled variation'}</Ext>{' '}
         {holding ? <Badge tone="danger">Holding</Badge> : <Badge tone={pauses ? 'accent' : 'muted'}>{pauses ? 'Pauses (not active)' : 'Logged only · doesn’t take the item’s ball in court'}</Badge>}
@@ -116,6 +116,75 @@ function Withdraw({ x, t, onSave }) {
       <Mini onClick={() => { onSave({ withdrawn: t, withdrawnReason: why.trim() || null }); setOpen(false); }}>Confirm</Mini>
       <Mini onClick={() => setOpen(false)}>Cancel</Mini>
     </span>
+  );
+}
+
+// ── Drawings: one card per sheet, grouped by programme track ───────────────
+// Laid out like Actions & notes: a tag and the number on the first line, the
+// controls and the stage history on the second, the status border on the left.
+const STAGE_TAG = s => (s ? String(s).split(' - ')[0] : '');
+const BORDER = { danger: 'border-danger', ok: 'border-ok', info: 'border-accent' };
+const dm = iso => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(2, 4)}` : '');
+function stageHistory(x) {
+  const out = [];
+  const fmtDay = dm;
+  for (const [k, lab] of [['s4', 'S4'], ['s5', 'S5']]) {
+    const st = x[k] || {};
+    if (st.submitted) out.push(`${lab} ${fmtDay(st.submitted)}${st.status ? ` → ${st.status} ${fmtDay(st.statusDate)}` : ' · awaiting'}`);
+    else if (st.status) out.push(`${lab} ${st.status}`);
+  }
+  if (x.c01?.submitted || x.c01?.signOff) out.push(`A4.5 ${x.c01.submitted ? fmtDay(x.c01.submitted) : ''}${x.c01.signOff ? ` → signed ${fmtDay(x.c01.signOff)}` : x.c01.submitted ? ' · awaiting' : ''}`.trim());
+  if (x.prd?.scheduled || x.prd?.status) out.push(`PRD ${[x.prd.scheduled && fmtDay(x.prd.scheduled), x.prd.status].filter(Boolean).join(' · ')}`);
+  return out;
+}
+
+function DrawingCards({ dws, ruled, subsOf, dtOptions, assignDt, t, saveDwg }) {
+  const groups = new Map();
+  for (const x of [...dws].sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true }))) {
+    const k = x.track || '';
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(x);
+  }
+  const named = groups.size > 1 || [...groups.keys()][0];
+  return (
+    <div className="flex flex-col gap-4">
+      {[...groups].map(([track, rows]) => (
+        <div key={track || 'main'} className="flex flex-col gap-2">
+          {named && (
+            <span className="flex items-center gap-2 font-mono text-[12px] text-text-2 border-b border-line pb-1">
+              <span className="font-medium text-text">{track || 'Main track'}</span><span className="text-muted">{rows.length}</span>
+            </span>
+          )}
+          <ul className="m-0 p-0 list-none flex flex-col gap-3">
+            {rows.map(x => {
+              const r = ruled.get(bare(x.id));
+              const last = latestSubmission((subsOf.get(bare(x.id)) || []).map(s => ({ ...s, created: s.createdAt })));
+              const tag = [STAGE_TAG(x.stage), x.rev].filter(Boolean).join(' ');
+              const hist = stageHistory(x);
+              return (
+                <li key={x.id} data-row={x.id} className={cx('flex flex-col gap-1.5 pl-3 border-l-2', BORDER[TONE[x.status]] || 'border-line')}>
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className={cx('shrink-0 min-h-7 px-2 inline-flex items-center border font-mono text-[11px]', tag ? 'border-accent text-accent' : 'border-line-strong text-muted')}>{tag || 'Not issued'}</span>
+                    <span className="font-mono text-[13px] whitespace-nowrap"><Ext href={x.url}>{x.title || 'No number'}</Ext></span>
+                    {x.title1 && <span className="min-w-0 truncate text-[13px] text-text-2" title={x.name || x.title1}>{x.title1}</span>}
+                    <span className="ml-auto flex items-center gap-1.5">
+                      <span className="font-mono text-[11px] text-muted" title="Latest submission in Drawing Flow">{last ? `${[last.stage, last.status, last.grade].filter(Boolean).join(' ')}${last.blocked ? ' · BLOCKED' : ''}` : 'No submissions'}</span>
+                      {r && !x.lockStatus ? <Move from={x.status} to={r.proposed} /> : <St v={x.status} />}
+                      {x.lockStatus && <Badge tone="muted">Locked</Badge>}
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px] text-muted">
+                    <span className="w-[200px]"><Sel label={`DT for ${x.title || 'drawing'}`} value={x.dtIds?.[0] || ''} onChange={v => assignDt(x, v)} blank="DT…" options={dtOptions} className="w-full" /></span>
+                    <span className="min-w-0 text-text-2">{hist.length ? hist.join('  ·  ') : 'Not submitted yet'}</span>
+                    <span className="ml-auto"><Withdraw x={x} t={t} onSave={set => saveDwg(x.id, set)} /></span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -161,37 +230,18 @@ export function ItemPosition({ itemId, d, lookups = {}, parts = ['status', 'rfis
       {show('vcs') && <Section title={`Variations${decidedVcs ? ` · ${decidedVcs} decided not shown` : ''}`} empty={!l.openVcs.length}>
         <ul className="m-0 p-0 list-none flex flex-col gap-2">{l.openVcs.map(v => <VcLine key={v.id} v={v} holding={l.vcHold(v)} lookups={lookups} t={t} />)}</ul>
       </Section>}
-      {show('drawings') && <Section title="Drawings (status set by Drawing Flow; pick the DT drawing each one)" empty={!l.dws.length}>
-        <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
-          {l.dws.filter(x => !x.withdrawn).map(x => {
-            const r = ruled.get(bare(x.id));
-            const last = latestSubmission((m.subsOf.get(bare(x.id)) || []).map(s => ({ ...s, created: s.createdAt })));
-            return (
-              <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-                <Ext href={x.url}>{x.title || 'No number'}</Ext>
-                {(x.stage || x.rev) && <span className="font-mono text-[12px] text-text-2">{[x.stage && String(x.stage).split(' - ')[0], x.rev && `(${x.rev})`].filter(Boolean).join(' ')}</span>}
-                <Sel label={`DT for ${x.title || 'drawing'}`} value={x.dtIds?.[0] || ''} onChange={v => assignDt(x, v)} blank="DT…" options={dtOptions} />
-                {r && !x.lockStatus ? <Move from={x.status} to={r.proposed} /> : <St v={x.status} />}
-                {x.lockStatus && <Badge tone="muted">Locked</Badge>}
-                <span className="font-mono text-[12px] text-muted">
-                  {[last ? `last: ${[last.stage, last.status, last.grade].filter(Boolean).join(' ')}${last.blocked ? ' · BLOCKED' : ''}` : 'no submissions',
-                    x.c01?.signOff && `C01 signed ${fmtDay(x.c01.signOff)}`, x.prd?.scheduled && `production ${fmtDay(x.prd.scheduled)}`].filter(Boolean).join(' · ')}
-                </span>
-                <Withdraw x={x} t={t} onSave={set => saveDwg(x.id, set)} />
-              </li>
-            );
-          })}
-        </ul>
+      {show('drawings') && <Section title="Drawings · status set by Drawing Flow" empty={!l.dws.length}>
+        <DrawingCards dws={l.dws.filter(x => !x.withdrawn)} ruled={ruled} subsOf={m.subsOf} dtOptions={dtOptions} assignDt={assignDt} t={t} saveDwg={saveDwg} />
         {l.dws.some(x => x.withdrawn) && (
           <details className="mt-1">
             <summary className="cursor-pointer font-mono text-[12px] text-muted">{l.dws.filter(x => x.withdrawn).length} withdrawn (left out of counts and programme dates)</summary>
-            <ul className="m-0 mt-1.5 p-0 list-none flex flex-col gap-1.5">
+            <ul className="m-0 mt-2 p-0 list-none flex flex-col gap-2">
               {l.dws.filter(x => x.withdrawn).map(x => (
-                <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+                <li key={x.id} data-row={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-3 border-l-2 border-line text-[13px] text-muted">
                   <span className="line-through"><Ext href={x.url}>{x.title || 'No number'}</Ext></span>
                   <Badge tone="muted">Withdrawn {fmtDay(x.withdrawn)}</Badge>
                   {x.withdrawnReason && <span className="text-[12px]">{x.withdrawnReason}</span>}
-                  <Mini onClick={() => saveDwg(x.id, { withdrawn: null, withdrawnReason: null })}>Reinstate</Mini>
+                  <span className="ml-auto"><Mini onClick={() => saveDwg(x.id, { withdrawn: null, withdrawnReason: null })}>Reinstate</Mini></span>
                 </li>
               ))}
             </ul>

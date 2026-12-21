@@ -1,13 +1,16 @@
 // Meeting agenda (Home outputs): pick project, party and meeting; the agenda is
 // generated from the release schedule and the open RFIs, variations and actions.
-// The preview is the email: what you see is what Copy pastes into Outlook/Gmail.
+// Rows open the item panel at the place to change it; Email opens the table
+// pop-out (same as the DT / tracker email) to copy into Outlook/Gmail.
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Copy, Printer } from 'lucide-react';
-import { PageShell, Card, SkeletonRows, useToast } from '../../components/ui/index.js';
+import { ArrowLeft, Mail } from 'lucide-react';
+import { PageShell, Card, SkeletonRows } from '../../components/ui/index.js';
 import { ToolbarSelect } from '../../components/ui/table.jsx';
-import { copyRich } from '../../lib/emailTable.js';
-import { agendaModel, agendaParties, agendaHtml, agendaText, agendaSections, uk } from '../../../hub-core/agenda.js';
+import { ReportEmailPopup } from '../../components/ReportEmailPopup.jsx';
+import { agendaModel, agendaParties, agendaEmail, agendaSections, uk } from '../../../hub-core/agenda.js';
+import { ItemPeek, useItemPeekParams } from './ItemPeek.jsx';
+import { ReportView, SectionNav } from './ReportView.jsx';
 import { addWD, toISO } from '../../../hub-core/programme/schedule.js';
 import { useHomeModel, rememberProject } from './useHomeModel.js';
 
@@ -26,7 +29,10 @@ export default function AgendaPage() {
   const meeting = params.get('meeting') || MEETINGS[0];
   const ahead = Number(params.get('ahead')) || 10;
 
-  const { s, today, options, project, projectName, model, loading } = useHomeModel(params.get('project') || '');
+  const hm = useHomeModel(params.get('project') || '');
+  const { s, today, options, project, projectName, model, loading } = hm;
+  const peek = useItemPeekParams(params, setParams);
+  const [emailing, setEmailing] = useState(false);
   const [date, setDate] = useState('');
   const day = date || today;
 
@@ -35,21 +41,9 @@ export default function AgendaPage() {
     model, party, actions: s.actions, rfis: s.rfis, variations: s.variations, tasks: s.tasks,
     horizon: toISO(addWD(day, ahead)), date: day,
   }) : null), [model, party, s.actions, s.rfis, s.variations, s.tasks, day, ahead]);
-  const opts = useMemo(() => ({ project: projectName, meeting }), [projectName, meeting]);
-  const html = useMemo(() => (agenda ? agendaHtml(agenda, opts) : ''), [agenda, opts]);
-  const sections = agenda ? agendaSections(agenda) : [];
-
-  const toast = useToast();
-  const copy = async () => {
-    const ok = await copyRich(html, agendaText(agenda, opts));
-    toast.show(ok ? 'Agenda copied: paste into your email' : 'Copy failed: select the preview and copy', ok ? {} : { tone: 'danger' });
-  };
-  const print = () => {
-    const w = window.open('', '_blank');
-    if (!w) { toast.show('Pop-up blocked: allow pop-ups to print', { tone: 'danger' }); return; }
-    w.document.write(`<!doctype html><html><head><title>${meeting} agenda · ${projectName}</title><style>@page{margin:14mm}body{margin:0;background:#fff}</style></head><body>${html}</body></html>`);
-    w.document.close(); w.focus(); w.print();
-  };
+  const sections = useMemo(() => (agenda ? agendaSections(agenda) : []), [agenda]);
+  const build = useCallback(o => agendaEmail(agenda, { project: projectName, meeting, ...o }), [agenda, projectName, meeting]);
+  const subject = `${meeting} meeting agenda${party ? ` · ${party}` : ''} · ${projectName.split(' - ')[0]} · ${uk(day)}`;
 
   return (
     <PageShell
@@ -70,27 +64,23 @@ export default function AgendaPage() {
             className="min-h-11 px-2 bg-ground border border-line-strong text-text text-[13px] outline-none focus:border-accent" />
         </label>
         <span className="ml-auto flex items-center gap-2">
-          <button type="button" onClick={copy} disabled={!agenda} className={BTN}><Copy size={13} aria-hidden="true" /> Copy for email</button>
-          <button type="button" onClick={print} disabled={!agenda} className={BTN}><Printer size={13} aria-hidden="true" /> Print</button>
+          <button type="button" onClick={() => setEmailing(true)} disabled={!agenda} className={BTN}><Mail size={13} aria-hidden="true" /> Email / print</button>
         </span>
       </>}
     >
       {loading || !agenda ? <Card className="p-4"><SkeletonRows rows={10} /></Card> : (
         <div className="grid gap-4 lg:grid-cols-[220px_1fr] items-start">
-          <nav aria-label="Agenda sections" className="flex flex-col gap-1 lg:sticky lg:top-4">
-            <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted mb-1">{party || 'All parties'} · {uk(day)}</span>
-            {sections.length ? sections.map((x, i) => (
-              <span key={x.key} className="flex justify-between gap-2 text-[13px] text-text-2 border-b border-line py-1.5">
-                <span>{i + 1}. {x.title}</span><span className="font-mono text-muted">{x.rows.length}</span>
-              </span>
-            )) : <span className="text-[13px] text-muted">Nothing open for this party.</span>}
-          </nav>
-          {/* The email itself, on white as it will arrive */}
-          <Card className="p-5 bg-white overflow-x-auto">
-            <div className="text-[#1f2933]" dangerouslySetInnerHTML={{ __html: html }} />
-          </Card>
+          <SectionNav label={`${party || 'All parties'} · ${uk(day)}`} sections={sections} empty="Nothing open for this party." />
+          <ReportView sections={sections} empty="Nothing open for this party." openRow={peek}
+            onOpen={r => peek.open(r.itemId, r.focus, r.rowId)} />
         </div>
       )}
+
+      {emailing && agenda && (
+        <ReportEmailPopup heading={`${meeting} agenda${party ? ` · ${party}` : ''}`} subject={subject} sections={sections} build={build}
+          storeKey="agendaEmail" intro={`Hi all,\n\nPlease see below the agenda for the ${meeting.toLowerCase()} meeting on ${uk(day)}.`} onClose={() => setEmailing(false)} />
+      )}
+      <ItemPeek peek={peek} hm={hm} subtitle={projectName} />
     </PageShell>
   );
 }

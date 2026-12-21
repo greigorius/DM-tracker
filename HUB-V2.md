@@ -228,3 +228,11 @@ Open To Do tasks assigned to a DT (Team role DT) and open actions with Ball in C
 - `hub-core/weekly.js`: `weeklyModel` (issued / returned sets in the 7 days to week end, grades, lanes behind baseline, next 5 WD releases, blockers, RFIs/VCs and actions raised/closed), `weeklyHtml`, `weeklyText`, `weeklySummary`.
 - Audience: client (DM/DT shown as the client company, actions as counts) or internal (full action lists).
 - Linked from Home toolbar; Home nav item stays active on /weekly.
+
+## Drill-down from reports, sticky headers, drawings peek (21 Dec)
+- Agenda and weekly report rows open the item panel in a side peek at the place to change it: `?item=&focus=&row=` (`src/pages/home/ItemPeek.jsx`). focus = blockers | programme | drawings | rfis | actions; row = the record, scrolled to and outlined. Home cells do the same (blocker cell → blockers, dates → programme, out with client / drawing rows → drawings).
+- Item panel: Blockers section edits the item's Blocker field and Blocker Note (what agendas show). `ItemPanel` takes `focus` / `focusRow`.
+- Reports share `hub-core/report.js`: sections of rows → on-screen tables (`ReportView.jsx`) and the email (same table format as the DT / tracker email). "Email / print" opens `ReportEmailPopup` (section chips, title bar, summary, greeting & sign-off, Copy table, Plain text, Print).
+- Side peeks stack: later peeks sit above, Esc closes only the top one.
+- PageShell pins title bar, nav and toolbar (md+; title bar only on phones) and publishes `--hub-top` for inner sticky bars and table headers.
+- Drawings peek: one card per drawing grouped by track — stage/rev tag, number, title, last submission, status; DT, stage history, Withdraw.

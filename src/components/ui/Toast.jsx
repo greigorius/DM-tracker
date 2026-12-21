@@ -20,7 +20,7 @@ export function ToastProvider({ children }) {
   return (
     <ToastCtx.Provider value={value}>
       {children}
-      <div className="fixed z-50 bottom-4 left-4 right-4 sm:left-auto sm:w-[380px] flex flex-col gap-2" role="status" aria-live="polite">
+      <div className="fixed z-[2000] bottom-4 left-4 right-4 sm:left-auto sm:w-[380px] flex flex-col gap-2" role="status" aria-live="polite">
         {toasts.map(t => (
           <div key={t.id} className={cx('bg-surface-hi border border-line border-l-4 px-4 py-3 flex items-center gap-3 text-[14px]', t.tone === 'danger' ? 'border-l-danger' : 'border-l-ok')}>
             <span className={cx('flex-1 min-w-0', t.tone === 'danger' ? 'text-danger' : 'text-text')}>{t.message}</span>

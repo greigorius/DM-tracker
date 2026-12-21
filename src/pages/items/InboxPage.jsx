@@ -192,7 +192,7 @@ function BulkBar({ recs, d, coord, projectOptions, lookups, people, onDone }) {
   };
 
   return (
-    <div className="sticky top-0 z-20 flex flex-col gap-2 p-3 bg-surface-hi border border-accent">
+    <div className="sticky top-[var(--hub-top,0px)] z-20 flex flex-col gap-2 p-3 bg-surface-hi border border-accent">
       <span className="flex flex-wrap items-center gap-2">
         <span className="font-semibold mr-1">{recs.length} selected</span>
         <span className="font-mono text-[12px] text-muted">{['Action', 'Note', 'RFI', 'Variation', 'To-do'].map(k => [k, recs.filter(r => r.kind === k).length]).filter(([, n]) => n).map(([k, n]) => `${n} ${k}`).join(' · ')}</span>

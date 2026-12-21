@@ -91,14 +91,16 @@ export function DataTable({ columns, rows, initialSort, empty = 'Nothing to show
   const toggle = controlled ? onSort : selfToggle;
   if (!rows.length) return <p className="m-0 px-4 py-4 text-[14px] text-muted">{empty}</p>;
   return (
-    <div className="overflow-x-auto">
+    // Normal tables keep their header row pinned under the page header on wide
+    // screens; dense registers are wider than the page, so they scroll sideways instead.
+    <div className={dense ? 'overflow-x-auto' : 'max-xl:overflow-x-auto'}>
       <table className={cx('w-full border-collapse', dense ? 'text-[13px]' : 'text-[14px]')}>
         <thead>
           <tr className="border-b border-line">
             {columns.map(c => {
               const active = sort?.key === c.key;
               return (
-                <th key={c.key} scope="col" className={cx('text-left font-normal p-0 align-bottom', c.className)} style={{ width: c.width, ...(dense && c.width && { maxWidth: c.width }) }} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
+                <th key={c.key} scope="col" className={cx('text-left font-normal p-0 align-bottom', !dense && 'xl:sticky xl:top-[var(--hub-top,0px)] xl:z-10 bg-surface', c.className)} style={{ width: c.width, ...(dense && c.width && { maxWidth: c.width }) }} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}>
                   <button type="button" onClick={() => toggle(c.key)} className={cx('w-full inline-flex items-center gap-1 bg-transparent border-0 cursor-pointer section-label hover:text-text-2 text-left', dense ? 'min-h-10 px-2.5 py-1.5 text-[10px] tracking-[0.06em] leading-tight' : 'min-h-11 px-4 text-[11px] whitespace-nowrap')}>
                     {c.label}
                     {active && (sort.dir === 'asc' ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}

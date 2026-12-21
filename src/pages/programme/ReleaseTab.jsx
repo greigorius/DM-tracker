@@ -155,7 +155,7 @@ export function ReleaseTab({ items, today, grouped, projectTitle, onOpenReview }
           <ol className="m-0 p-0 list-none">
             {weeks.map(([w, evs]) => (
               <Fragment key={w}>
-                <li className={cx('px-4 py-2 flex items-baseline gap-3 bg-bar border-b border-line sticky top-0 z-[1]', w === thisWeek && 'text-accent')}>
+                <li className={cx('px-4 py-2 flex items-baseline gap-3 bg-bar border-b border-line sticky top-[var(--hub-top,0px)] z-[1]', w === thisWeek && 'text-accent')}>
                   <span className="section-label text-[11px]">w/c {fmt(w, true)}{w === thisWeek ? ' · this week' : ''}</span>
                   <span className="font-mono text-[11px] text-muted">{evs.length}</span>
                 </li>

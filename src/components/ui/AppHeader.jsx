@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -61,7 +61,7 @@ export function AppHeader({ title, subtitle }) {
   });
 
   return (
-    <header className="bg-bar border-b border-line">
+    <header className="bg-bar border-b border-line max-md:sticky max-md:top-0 max-md:z-30">
       <div className="mx-auto max-w-[1920px] px-4 sm:px-6 min-h-16 flex flex-wrap items-center gap-x-5 gap-y-2 py-2">
         <Link to="/" className="flex items-center gap-2.5 text-accent no-underline min-h-11" aria-label="Axiom DL Hub — Home">
           <LogoMark className="w-7 h-7" />
@@ -95,12 +95,35 @@ export function AppHeader({ title, subtitle }) {
 }
 
 // Every Hub page renders inside this: same header, nav, width and gutters.
+// The title bar, nav and the page's toolbar stay pinned while the page scrolls;
+// their height is published as --hub-top so tables and bars inside the page can
+// pin just below them. On a phone only the title bar stays (the toolbar wraps
+// to several rows and would fill the screen).
 export function PageShell({ title, subtitle, toolbar, children }) {
+  const top = useRef(null);
+  const hub = useRef(null);
+  useLayoutEffect(() => {
+    const el = top.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const wide = window.matchMedia('(min-width: 768px)');
+    const set = () => hub.current?.style.setProperty('--hub-top', `${wide.matches ? el.offsetHeight : el.firstElementChild?.offsetHeight || 0}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    wide.addEventListener('change', set);
+    return () => { ro.disconnect(); wide.removeEventListener('change', set); };
+  }, []);
   return (
-    <div className="hub">
-      <AppHeader title={title} subtitle={subtitle} />
+    <div className="hub" ref={hub}>
+      <div ref={top} className="max-md:contents md:sticky md:top-0 md:z-30 bg-ground">
+        <AppHeader title={title} subtitle={subtitle} />
+        {toolbar && (
+          <div className="border-b border-line bg-ground">
+            <div className="mx-auto max-w-[1920px] px-4 sm:px-6 py-3 flex flex-wrap items-center gap-2">{toolbar}</div>
+          </div>
+        )}
+      </div>
       <main className="mx-auto max-w-[1920px] px-4 sm:px-6 py-6 flex flex-col gap-6">
-        {toolbar && <div className="flex flex-wrap items-center gap-2">{toolbar}</div>}
         {children}
       </main>
     </div>

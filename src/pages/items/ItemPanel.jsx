@@ -3,7 +3,7 @@
 // (optimistic, rolled back with a toast if Notion refuses). Status and Ball in
 // Court are derived by the sync, so they are shown with their reason and
 // changed by editing the record that drives them.
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, ArrowRight, ChevronRight } from 'lucide-react';
 import { Badge, cx, useToast, SidePeek } from '../../components/ui/index.js';
@@ -27,6 +27,40 @@ import { itemThread } from '../../../hub-core/item-thread.js';
 
 import { TODO_STATUSES, fmtAction } from '../../../hub-core/team.js';
 const has = (ids, id) => (ids || []).some(x => bare(x) === bare(id));
+
+// Bring a row or section into view and flash it, for links in from reports
+const FLASH = ['outline', 'outline-2', 'outline-accent', 'outline-offset-4'];
+export function flash(el) {
+  if (!el) return;
+  el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  el.classList.add(...FLASH);
+  setTimeout(() => el.classList.remove(...FLASH), 2400);
+}
+// The newest side peek's body holds the row (peeks can stack)
+const rowIn = id => [...document.querySelectorAll('[data-peek-body]')].at(-1)?.querySelector(`[data-row="${CSS.escape(id)}"]`);
+
+// ── Blocker: the item's own Blocker field and note (what agendas show) ──────
+function BlockerEdit({ item, options, save }) {
+  const on = new Set(item.blocker || []);
+  const [note, setNote] = useState(item.blockerNote || '');
+  const commit = () => { const t = note.trim(); if (t !== (item.blockerNote || '')) save(item.id, { blockerNote: t || null }, t ? 'Blocker note saved' : 'Blocker note cleared'); };
+  const toggle = o => { const n = new Set(on); if (n.has(o)) n.delete(o); else n.add(o); save(item.id, { blocker: [...n] }, n.has(o) ? `Blocker: ${o}` : `${o} cleared`); };
+  return (
+    <div className="flex flex-col gap-2 p-3 bg-surface border border-line">
+      <span className="flex flex-wrap items-center gap-1.5">
+        <span className="font-mono text-[11px] uppercase tracking-[0.08em] text-muted mr-1">Item blocker</span>
+        {options.map(o => (
+          <button key={o} type="button" aria-pressed={on.has(o)} onClick={() => toggle(o)}
+            className={cx('min-h-9 px-3 border text-[12px] cursor-pointer', on.has(o) ? 'bg-surface-hi border-danger text-danger' : 'bg-transparent border-line-strong text-text-2 hover:text-text')}>{o}</button>
+        ))}
+        {!options.length && on.size > 0 && [...on].map(o => <Badge key={o} tone="danger">{o}</Badge>)}
+      </span>
+      <input type="text" aria-label="Blocker note" placeholder="Blocker note: who it sits with and what the problem is" value={note}
+        onChange={e => setNote(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setNote(item.blockerNote || ''); e.currentTarget.blur(); } }}
+        className={cx(ctl, 'w-full')} />
+    </div>
+  );
+}
 
 function Section({ title, count, children, right }) {
   return (
@@ -115,7 +149,7 @@ export function ActionRow({ a, itemId, lookups, today, team, suppliers }) {
     .then(r => toast.show(`Moved to Tasks${r?.row?.number != null ? ` (TD-${String(r.row.number).padStart(3, '0')})` : ''} · action closed`))
     .catch(e => toast.show(`Not moved to Tasks: ${e.message}`, { tone: 'danger' }));
   return (
-    <li className={cx('flex flex-col gap-1 pl-3 border-l-2', a.blocks && !a.done && !isNote ? 'border-danger' : isNote ? 'border-line' : 'border-accent', a.done && 'opacity-60')}>
+    <li data-row={a.id} className={cx('flex flex-col gap-1 pl-3 border-l-2', a.blocks && !a.done && !isNote ? 'border-danger' : isNote ? 'border-line' : 'border-accent', a.done && 'opacity-60')}>
       <span className="flex items-center gap-2">
         <button type="button" onClick={flip} title={isNote ? 'Make this an action' : 'Make this a note'}
           className={cx('shrink-0 min-h-7 px-2 border font-mono text-[11px] cursor-pointer bg-transparent', isNote ? 'border-line-strong text-muted' : 'border-accent text-accent')}>
@@ -142,7 +176,6 @@ export function ActionRow({ a, itemId, lookups, today, team, suppliers }) {
         )}
         {a.taskIds?.length > 0 && <Badge tone="ok">In Tasks</Badge>}
         <span>{[a.source, fmtDay(a.received || a.createdAt)].filter(Boolean).join(' · ')}</span>
-        {a.boardLink && <a href={a.boardLink} target="_blank" rel="noreferrer" className="text-info no-underline hover:underline" title="Open the comment on the Sheet Wall">Board</a>}
         {isNote && <Check label="Archive" checked={a.done} onChange={v => save(a.id, { done: v })} />}
       </span>
     </li>
@@ -162,7 +195,7 @@ export function TodoRow({ t, people, actions, lookups }) {
     .then(() => { setOpen(false); toast.show(keep ? 'Chase action raised; the task is Blocked until it closes' : 'Now an action; the To Do is in Notion Trash for 30 days'); })
     .catch(e => toast.show(`Not converted: ${e.message}`, { tone: 'danger' }));
   return (
-    <li className={cx('flex flex-col gap-1 pl-3 border-l-2', t.done ? 'border-line opacity-60' : t.status === 'Blocked' ? 'border-danger' : 'border-ok')}>
+    <li data-row={t.id} className={cx('flex flex-col gap-1 pl-3 border-l-2', t.done ? 'border-line opacity-60' : t.status === 'Blocked' ? 'border-danger' : 'border-ok')}>
       <InlineText key={`${t.id}:${t.title}`} value={t.title} label="To-do" onSave={v => save(t.id, { title: v })} />
       <span className="flex flex-wrap items-center gap-2 font-mono text-[12px] text-muted">
         {t.number != null && <span>TD-{String(t.number).padStart(3, '0')}</span>}
@@ -229,10 +262,13 @@ const PEEKS = [
 ];
 
 // ── Panel ───────────────────────────────────────────────────────────────────
-export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onClose, dates }) {
+// focus: open a side peek ('actions', 'todos', 'rfis', 'drawings', 'thread') or scroll to a
+// section ('blockers', 'programme') on arrival; focusRow: the record to bring into view in it.
+export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onClose, dates, focus, focusRow }) {
   const today = d.today;
   const save = useSave('tasks');
-  const [showDoneActions, setShowDoneActions] = useState(false);
+  const [showDoneActions, setShowDoneActions] = useState(() => !!(focus === 'actions' && focusRow && d.all.actions.find(a => a.id === focusRow)?.done));
+  const blockersRef = useRef(null), programmeRef = useRef(null);
 
   const actions = useMemo(() => d.all.actions.filter(a => !a.archived && has(a.itemIds, item.id))
     .sort((a, b) => (a.done - b.done) || String(b.received || b.createdAt).localeCompare(String(a.received || a.createdAt))), [d.all.actions, item.id]);
@@ -261,7 +297,15 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
   const todoGroups = groupByAssignee(itemTodos, t => d.personName(t.personIds?.[0]) || 'Unassigned');
 
   // Side peeks: one open at a time, closed when you pick another item
-  const [peekState, setPeekState] = useState(null);
+  const [peekState, setPeekState] = useState(() => (PEEKS.some(p => p.id === focus) ? { item: item.id, id: focus } : null));
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (focus === 'blockers') flash(blockersRef.current);
+      else if (focus === 'programme') flash(programmeRef.current);
+      else if (focusRow) flash(rowIn(focusRow));
+    }, 150);
+    return () => clearTimeout(t);
+  }, [focus, focusRow, item.id]);
   const peek = peekState?.item === item.id ? peekState.id : null;
   const openPeek = id => setPeekState({ item: item.id, id });
   const closePeek = useCallback(() => setPeekState(null), []);
@@ -355,9 +399,12 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
 
       <ItemPosition itemId={item.id} d={d} lookups={lookups} parts={['status']} />
 
-      <Section title="Blockers" count={summary.blockers.length}>
-        <Blockers blockers={summary.blockers} />
-      </Section>
+      <div ref={blockersRef} className="scroll-mt-4">
+        <Section title="Blockers" count={summary.blockers.length}>
+          <BlockerEdit key={`${item.id}:${item.blockerNote || ''}`} item={item} options={lookups.taskBlockers || []} save={save} />
+          <Blockers blockers={summary.blockers} />
+        </Section>
+      </div>
 
       <QuickAdd itemId={item.id} />
 
@@ -366,10 +413,10 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
       </div>
 
       {!isCoord && (
-        <Section title="Programme">
+        <div ref={programmeRef}><Section title="Programme">
           <ProgrammeEditor item={item} ctx={dates?.ctx} today={today}
             fallback={<span className="text-[13px] text-muted">{prog ? 'No Programme Dates rows for this item yet.' : 'Not on the programme (project not live, or item closed).'}</span>} />
-        </Section>
+        </Section></div>
       )}
 
       {peek && (

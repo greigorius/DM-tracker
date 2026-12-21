@@ -116,7 +116,7 @@ function BatchBar({ rows, busy, onApply, onDone }) {
   };
   const off = busy || saving;
   return (
-    <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 p-3 bg-surface-hi border border-accent">
+    <div className="sticky top-[var(--hub-top,0px)] z-20 flex flex-wrap items-center gap-2 p-3 bg-surface-hi border border-accent">
       <span className="font-semibold mr-1">{rows.length} selected</span>
       {onApply && <Button disabled={off} onClick={onApply}>{busy ? 'Applying…' : 'Apply derived'}</Button>}
       <span className="font-mono text-[12px] text-muted">or override:</span>

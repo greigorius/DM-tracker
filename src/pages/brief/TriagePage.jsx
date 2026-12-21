@@ -337,7 +337,7 @@ function BulkBar({ kind, rows, d, lookups, onDone }) {
     onDone();
   };
   return (
-    <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 p-3 bg-surface-hi border border-accent">
+    <div className="sticky top-[var(--hub-top,0px)] z-20 flex flex-wrap items-center gap-2 p-3 bg-surface-hi border border-accent">
       <span className="font-semibold mr-1">{rows.length} selected</span>
       {kind === 'item' && <Sel label="Status" value={b.status} onChange={setK('status')} blank="Status…" options={lookups.statuses} />}
       <Sel label="Ball in court" value={b.bic} onChange={setK('bic')} blank="Ball in court…" options={kind === 'item' ? lookups.bic : BICS} />
