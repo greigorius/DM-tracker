@@ -97,7 +97,20 @@ const claude = {
 let sent = null;
 const fakeClaude = async (url, opts) => {
   sent = JSON.parse(opts.body);
-  return new Response(JSON.stringify({ model: 'claude-test', usage: { input_tokens: 1234, output_tokens: 321 }, stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '…' }, { type: 'text', text: JSON.stringify(claude) }] }), { status: 200 });
+  // a streamed answer, as the API sends it: thinking first, then the JSON in pieces
+  const text = JSON.stringify(claude), half = Math.floor(text.length / 2);
+  const ev = [
+    { type: 'message_start', message: { model: 'claude-test', usage: { input_tokens: 1234 } } },
+    { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
+    { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'hmm' } },
+    { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } },
+    { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: text.slice(0, half) } },
+    { type: 'ping' },
+    { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: text.slice(half) } },
+    { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 321 } },
+    { type: 'message_stop' },
+  ];
+  return new Response(ev.map(e => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(''), { status: 200, headers: { 'content-type': 'text/event-stream' } });
 };
 
 test('a run: meetings read (other projects skipped), Claude asked, answer checked and stored', async () => {
@@ -106,6 +119,8 @@ test('a run: meetings read (other projects skipped), Claude asked, answer checke
   assert.doesNotMatch(sent.messages[0].content, /Haldane/, 'a meeting filed to another project is not read');
   assert.equal(sent.tool_choice, undefined, 'no forced tool (not allowed with thinking models)');
   assert.equal(sent.output_config.format.type, 'json_schema');
+  assert.equal(sent.output_config.effort, 'medium');
+  assert.equal(sent.stream, true);
   assert.equal(sent.output_config.format.schema.properties.items.items.additionalProperties, false, 'every object closed');
   assert.deepEqual(doc.items.map(i => i.itemId), [I20, I51], 'unknown item dropped; a skipped item still listed');
   const bal = doc.items[0];

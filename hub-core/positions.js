@@ -117,6 +117,25 @@ const SCHEMA = {
   required: ['items', 'checks', 'unmatched', 'filing', 'meetings'],
 };
 
+// A streamed Messages response, put back together: { content: [{type:'text', text}], stop_reason, usage, model }
+async function readStream(res) {
+  const out = { content: [], stop_reason: null, usage: {}, model: null, error: null };
+  const handle = ev => {
+    if (ev.type === 'message_start') { out.model = ev.message?.model; Object.assign(out.usage, ev.message?.usage || {}); }
+    else if (ev.type === 'content_block_start') out.content[ev.index] = { type: ev.content_block?.type, text: ev.content_block?.text || '' };
+    else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') { (out.content[ev.index] ||= { type: 'text', text: '' }).text += ev.delta.text; }
+    else if (ev.type === 'message_delta') { out.stop_reason = ev.delta?.stop_reason ?? out.stop_reason; Object.assign(out.usage, ev.usage || {}); }
+    else if (ev.type === 'error') out.error = ev.error || { message: 'stream error' };
+  };
+  const dec = new TextDecoder(); let buf = '';
+  const lines = chunk => { buf += chunk; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.startsWith('data:')) { try { handle(JSON.parse(line.slice(5))); } catch { /* keep-alive */ } } } };
+  if (res.body?.getReader) { const r = res.body.getReader(); for (;;) { const { done, value } = await r.read(); if (done) break; lines(dec.decode(value, { stream: true })); } }
+  else lines(await res.text());
+  lines('\n');
+  out.content = out.content.filter(Boolean);
+  return out;
+}
+
 // Structured outputs want every object closed: no properties beyond the ones listed
 const strictSchema = node => {
   if (Array.isArray(node)) return node.map(strictSchema);
@@ -142,13 +161,16 @@ export async function askClaude({ project, today, context, meetings, previous },
     body: JSON.stringify({
       // Structured output: the answer is JSON in this shape. (Forcing a tool call isn't allowed with
       // models that think first, such as Sonnet 5.5; a structured output is, and thinking stays free.)
-      model, max_tokens: 32000, system: SYSTEM,
-      output_config: { format: { type: 'json_schema', schema: strictSchema(SCHEMA) } },
+      // Thinking counts towards max_tokens on Sonnet 5.5, so leave plenty; medium effort is enough to
+      // read notes and match them to items. Streamed, so a long answer doesn't outlast the wait for a reply.
+      model, max_tokens: 64000, system: SYSTEM, stream: true,
+      output_config: { effort: process.env.ANTHROPIC_EFFORT || 'medium', format: { type: 'json_schema', schema: strictSchema(SCHEMA) } },
       messages: [{ role: 'user', content: user }],
     }),
   });
-  const j = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(`Claude: ${j.error?.message || res.status}`), { status: 502 });
+  if (!res.ok) { const e = await res.json().catch(() => ({})); throw Object.assign(new Error(`Claude: ${e.error?.message || res.status}`), { status: 502 }); }
+  const j = await readStream(res);
+  if (j.error) throw Object.assign(new Error(`Claude: ${j.error.message || 'stream error'}`), { status: 502 });
   if (j.stop_reason === 'max_tokens') throw Object.assign(new Error('Claude ran out of room for the answer; try again'), { status: 502 });
   let out = null;
   try { out = JSON.parse((j.content || []).filter(c => c.type === 'text').map(c => c.text).join('')); } catch { /* not JSON */ }
