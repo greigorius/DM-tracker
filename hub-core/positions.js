@@ -117,6 +117,15 @@ const SCHEMA = {
   required: ['items', 'checks', 'unmatched', 'filing', 'meetings'],
 };
 
+// Structured outputs want every object closed: no properties beyond the ones listed
+const strictSchema = node => {
+  if (Array.isArray(node)) return node.map(strictSchema);
+  if (!node || typeof node !== 'object') return node;
+  const out = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, strictSchema(v)]));
+  if (out.type === 'object' && out.additionalProperties === undefined) out.additionalProperties = false;
+  return out;
+};
+
 export async function askClaude({ project, today, context, meetings, previous }, { fetchImpl = fetch, key = process.env.ANTHROPIC_API_KEY, model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' } = {}) {
   if (!key) throw Object.assign(new Error('ANTHROPIC_API_KEY is not set on Netlify'), { status: 503 });
   const user = [
@@ -131,15 +140,18 @@ export async function askClaude({ project, today, context, meetings, previous },
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
     body: JSON.stringify({
-      model, max_tokens: 16000, system: SYSTEM,
-      tools: [{ name: 'record_positions', description: 'Record the positions, blockers, suggestions and checks', input_schema: SCHEMA }],
-      tool_choice: { type: 'tool', name: 'record_positions' },
+      // Structured output: the answer is JSON in this shape. (Forcing a tool call isn't allowed with
+      // models that think first, such as Sonnet 5.5; a structured output is, and thinking stays free.)
+      model, max_tokens: 32000, system: SYSTEM,
+      output_config: { format: { type: 'json_schema', schema: strictSchema(SCHEMA) } },
       messages: [{ role: 'user', content: user }],
     }),
   });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(`Claude: ${j.error?.message || res.status}`), { status: 502 });
-  const out = (j.content || []).find(c => c.type === 'tool_use')?.input;
+  if (j.stop_reason === 'max_tokens') throw Object.assign(new Error('Claude ran out of room for the answer; try again'), { status: 502 });
+  let out = null;
+  try { out = JSON.parse((j.content || []).filter(c => c.type === 'text').map(c => c.text).join('')); } catch { /* not JSON */ }
   if (!out) throw Object.assign(new Error('Claude returned no positions'), { status: 502 });
   return { out, usage: j.usage || null, model: j.model || model };
 }

@@ -97,14 +97,16 @@ const claude = {
 let sent = null;
 const fakeClaude = async (url, opts) => {
   sent = JSON.parse(opts.body);
-  return new Response(JSON.stringify({ model: 'claude-test', usage: { input_tokens: 1234, output_tokens: 321 }, content: [{ type: 'tool_use', name: 'record_positions', input: claude }] }), { status: 200 });
+  return new Response(JSON.stringify({ model: 'claude-test', usage: { input_tokens: 1234, output_tokens: 321 }, stop_reason: 'end_turn', content: [{ type: 'thinking', thinking: '…' }, { type: 'text', text: JSON.stringify(claude) }] }), { status: 200 });
 };
 
 test('a run: meetings read (other projects skipped), Claude asked, answer checked and stored', async () => {
   const doc = await P.runPositions(PID, { fetchImpl: fakeClaude, children });
   assert.match(sent.messages[0].content, /meetingId cccccccc-0000-0000-0000-000000000001 · EIT OH Team - Daily Stand Up/);
   assert.doesNotMatch(sent.messages[0].content, /Haldane/, 'a meeting filed to another project is not read');
-  assert.equal(sent.tool_choice.name, 'record_positions');
+  assert.equal(sent.tool_choice, undefined, 'no forced tool (not allowed with thinking models)');
+  assert.equal(sent.output_config.format.type, 'json_schema');
+  assert.equal(sent.output_config.format.schema.properties.items.items.additionalProperties, false, 'every object closed');
   assert.deepEqual(doc.items.map(i => i.itemId), [I20, I51], 'unknown item dropped; a skipped item still listed');
   const bal = doc.items[0];
   assert.equal(bal.suggestions[1].with, 'DM', 'a "with" outside the list (Axiom) falls back to DM');
