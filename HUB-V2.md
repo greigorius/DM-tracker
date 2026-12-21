@@ -236,3 +236,9 @@ Open To Do tasks assigned to a DT (Team role DT) and open actions with Ball in C
 - Side peeks stack: later peeks sit above, Esc closes only the top one.
 - PageShell pins title bar, nav and toolbar (md+; title bar only on phones) and publishes `--hub-top` for inner sticky bars and table headers.
 - Drawings peek: one card per drawing grouped by track — stage/rev tag, number, title, last submission, status; DT, stage history, Withdraw.
+
+## Triage by party (21 Dec)
+- Model: one action can cover several items (Items relation); `hub-core/triage.js` groups open actions by who they sit with (company by name for Supplier/Contractor/Consultant/Architect/Client, person for DT/Production/Project Team, else BIC), stale first. Flags: overdue in WD, stale > 20 WD, no due date, no one named.
+- `src/pages/triage/ActionTriage.jsx`: groups with select-all and Email (tracker table per party), rows are ActionRow with tick box, flags, item chips (open the item panel at the action) and "+ item". Bulk bar: Done, Not required, Set due date.
+- Item panel › Actions & notes uses it (item scope); notes and closed actions listed below.
+- New page Inbox › By party (`/triage/party`): All / Stale / Overdue / No date or no one / No item filters, search, project filter from the layout.

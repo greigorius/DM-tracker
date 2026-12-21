@@ -11,6 +11,7 @@ export const pages = {
   brief: lazyPage(() => import('./pages/brief/BriefPage.jsx')),
   triage: lazyPage(() => import('./pages/brief/TriagePage.jsx')),
   inbox: lazyPage(() => import('./pages/items/InboxPage.jsx')),
+  party: lazyPage(() => import('./pages/triage/PartyTriagePage.jsx')),
   tasks: lazyPage(() => import('./pages/TasksPage.jsx')),
   actions: lazyPage(() => import('./pages/actions/ActionsPage.jsx')),
   team: lazyPage(() => import('./pages/team/TeamPage.jsx')),
@@ -50,6 +51,7 @@ export const ROUTES = [
 
 
 export function preloadRoute(path) {
+  if (path === '/triage/party') { pages.briefLayout.preload().catch(() => {}); pages.party.preload().catch(() => {}); return; }
   if (path === '/triage/lists') { pages.briefLayout.preload().catch(() => {}); pages.triage.preload().catch(() => {}); return; }
   if (path === '/brief' || path === '/triage') {
     pages.briefLayout.preload().catch(() => {});

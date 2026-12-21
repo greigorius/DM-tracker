@@ -24,6 +24,8 @@ import { trackForecasts, nextWithRev } from '../../hooks/programmeDates.js';
 import { useDraftIds, draftKey } from './drafts.js';
 import { ItemThread } from './ItemThread.jsx';
 import { itemThread } from '../../../hub-core/item-thread.js';
+import { triageGroups } from '../../../hub-core/triage.js';
+import { ActionTriage } from '../triage/ActionTriage.jsx';
 
 import { TODO_STATUSES, fmtAction } from '../../../hub-core/team.js';
 const has = (ids, id) => (ids || []).some(x => bare(x) === bare(id));
@@ -134,8 +136,28 @@ function QuickAdd({ itemId }) {
   );
 }
 
+// One action can cover several items: add another (same project first)
+function LinkItem({ a, d, save }) {
+  const [open, setOpen] = useState(false);
+  const first = d.items_.get(a.itemIds?.[0]);
+  const [proj, setProj] = useState(first?.projectId || '');
+  if (!open) return <button type="button" onClick={() => setOpen(true)} className="min-h-7 px-2 border border-dashed border-line-strong bg-transparent text-muted hover:text-text-2 text-[12px] cursor-pointer">+ item</button>;
+  const have = new Set(a.itemIds || []);
+  const items = d.all.tasks.filter(i => i.projectId === proj && !i.archived && !have.has(i.id)).sort((x, y) => (x.title || '').localeCompare(y.title || '', undefined, { numeric: true }));
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      {!first && <Sel label="Project" value={proj} onChange={setProj} blank="Project…" options={d.projectOptions} />}
+      <Sel label="Add item" value="" onChange={v => { if (v) { save(a.id, { itemIds: [...(a.itemIds || []), v] }, 'Item linked'); setOpen(false); } }}
+        blank={proj ? 'Add item…' : 'Pick a project'} options={items.map(i => ({ value: i.id, label: i.title }))} />
+      <button type="button" onClick={() => setOpen(false)} className="min-h-9 px-2 bg-transparent border-0 text-muted cursor-pointer">Cancel</button>
+    </span>
+  );
+}
+
 // ── Actions & notes (§3.2 item 6) ───────────────────────────────────────────
-export function ActionRow({ a, itemId, lookups, today, team, suppliers }) {
+// Triage extras (all optional): selected/onSelect show a tick box; flags (hub-core/triage.js)
+// show stale / no date / no one; items + onOpenItem list every item the action covers; d lets you link another.
+export function ActionRow({ a, itemId, lookups, today, team, suppliers, selected, onSelect, flags, items, onOpenItem, d }) {
   const save = useSave('actions');
   const toTask = useActionToTask();
   const toast = useToast();
@@ -151,6 +173,7 @@ export function ActionRow({ a, itemId, lookups, today, team, suppliers }) {
   return (
     <li data-row={a.id} className={cx('flex flex-col gap-1 pl-3 border-l-2', a.blocks && !a.done && !isNote ? 'border-danger' : isNote ? 'border-line' : 'border-accent', a.done && 'opacity-60')}>
       <span className="flex items-center gap-2">
+        {onSelect && <input type="checkbox" checked={!!selected} onChange={e => onSelect(e.target.checked)} aria-label={`Select ${a.title || 'action'}`} className="shrink-0 w-5 h-5 accent-accent cursor-pointer" />}
         <button type="button" onClick={flip} title={isNote ? 'Make this an action' : 'Make this a note'}
           className={cx('shrink-0 min-h-7 px-2 border font-mono text-[11px] cursor-pointer bg-transparent', isNote ? 'border-line-strong text-muted' : 'border-accent text-accent')}>
           {isNote ? 'Note' : 'Action'}
@@ -158,6 +181,20 @@ export function ActionRow({ a, itemId, lookups, today, team, suppliers }) {
         {fmtAction(a) && <span className="shrink-0 font-mono text-[12px] text-text-2 whitespace-nowrap">{fmtAction(a)}</span>}
         <InlineText key={`${a.id}:${a.title}`} value={a.title} label="Text" onSave={t => save(a.id, { title: t })} />
       </span>
+      {(flags || items) && (
+        <span className="flex flex-wrap items-center gap-1.5 font-mono text-[12px] text-muted">
+          {flags?.stale && <Badge tone="danger">Stale · {flags.overdue} WD overdue</Badge>}
+          {flags?.noDue && <Badge tone="accent">No due date</Badge>}
+          {flags?.noPerson && <Badge tone="accent">No one named</Badge>}
+          {items?.map(it => (
+            <button key={it.id} type="button" onClick={() => onOpenItem?.(it.id)} disabled={!onOpenItem} title={it.title}
+              className="min-h-7 px-2 border border-line-strong bg-transparent text-text-2 hover:text-text hover:bg-surface-hi text-[12px] cursor-pointer disabled:cursor-default max-w-[260px] truncate">
+              {it.title.split(' - ').slice(0, 2).join(' - ') || 'Item'}
+            </button>
+          ))}
+          {d && <LinkItem a={a} d={d} save={save} />}
+        </span>
+      )}
       <span className="flex flex-wrap items-center gap-2 font-mono text-[12px] text-muted">
         {!isNote && <>
           <Sel label="Sits with" value={a.bic} onChange={v => save(a.id, bicSet(a, v, team))} blank="Sits with…" options={lookups.actionBic || []} />
@@ -279,8 +316,14 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
   const rule = statusModel(d).items.get(bare(item.id));
   const bic = deriveItemBic(item, bicCtx);
   const openActions = actions.filter(a => !a.done);
+  const notes = openActions.filter(a => a.type === 'Note');
+  // Open actions by who they sit with, stale first (one action can cover several items)
+  const triage = useMemo(() => triageGroups({
+    actions: d.all.actions, today, itemIds: new Set([item.id]),
+    companyName: id => (d.all.suppliers || []).find(x => x.id === id)?.title || '',
+    personName: d.personName, itemTitle: id => d.items_.get(id)?.title || '',
+  }), [d.all.actions, d.all.suppliers, d.personName, d.items_, today, item.id]);
   const doneActions = actions.length - openActions.length;
-  const shown = showDoneActions ? actions : openActions;
 
   // Programme Dates forecast with any unapplied draft (badges follow the draft live)
   // Every track: stages are labelled with the track so blockers say which lane
@@ -292,8 +335,7 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
   const next = forecast ? nextWithRev(lanes, today) : prog?.next || null;
   const dtName = d.personName(item.dtIds?.[0]);
 
-  // Lists sub-divided by assignee: the person responsible, else who it sits with
-  const actionGroups = groupByAssignee(shown, a => (a.type === 'Note' ? 'Notes' : (a.personIds || []).map(d.personName).filter(Boolean).join(', ') || a.bic || 'Unassigned'));
+  // To-dos sub-divided by assignee
   const todoGroups = groupByAssignee(itemTodos, t => d.personName(t.personIds?.[0]) || 'Unassigned');
 
   // Side peeks: one open at a time, closed when you pick another item
@@ -425,16 +467,22 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
 
           {peek === 'actions' && (
             <>
-              {doneActions > 0 && (
-                <button type="button" onClick={() => setShowDoneActions(s => !s)} className="self-start bg-transparent border-0 p-0 font-mono text-[12px] text-muted cursor-pointer hover:text-text-2">
-                  {showDoneActions ? 'Hide' : 'Show'} {doneActions} closed
-                </button>
+              <ActionTriage groups={triage} d={d} lookups={lookups} today={today} itemId={item.id} emailProject={d.projects.get(item.projectId)} />
+              {(notes.length > 0 || doneActions > 0) && (
+                <section className="flex flex-col gap-2">
+                  <span className="flex items-center gap-3 font-mono text-[12px] text-text-2 border-b border-line pb-1">
+                    <span className="font-medium text-text">Notes{showDoneActions ? ' and closed actions' : ''}</span>
+                    {doneActions > 0 && (
+                      <button type="button" onClick={() => setShowDoneActions(s => !s)} className="ml-auto bg-transparent border-0 p-0 font-mono text-[12px] text-muted cursor-pointer hover:text-text-2">
+                        {showDoneActions ? 'Hide' : 'Show'} {doneActions} closed
+                      </button>
+                    )}
+                  </span>
+                  <ul className="m-0 p-0 list-none flex flex-col gap-3">
+                    {[...notes, ...(showDoneActions ? actions.filter(a => a.done && a.type !== 'Note') : [])].map(a => <ActionRow key={a.id} a={a} itemId={item.id} lookups={lookups} today={today} team={d.all.team} suppliers={suppliers} />)}
+                  </ul>
+                </section>
               )}
-              {shown.length ? actionGroups.map(g => (
-                <AssigneeGroup key={g.key} label={g.label} count={g.rows.filter(a => !a.done).length}>
-                  <ul className="m-0 p-0 list-none flex flex-col gap-3">{g.rows.map(a => <ActionRow key={a.id} a={a} itemId={item.id} lookups={lookups} today={today} team={d.all.team} suppliers={suppliers} />)}</ul>
-                </AssigneeGroup>
-              )) : <span className="text-[13px] text-muted">None open</span>}
             </>
           )}
 

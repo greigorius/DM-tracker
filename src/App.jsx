@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { ROUTES, pages } from './routes.jsx';
 
-const { briefLayout: BriefLayout, dailyBrief: DailyBrief, brief: BriefPage, triage: TriagePage, inbox: InboxPage } = pages;
+const { briefLayout: BriefLayout, dailyBrief: DailyBrief, brief: BriefPage, triage: TriagePage, inbox: InboxPage, party: PartyTriagePage } = pages;
 import Cockpit from './pages/Cockpit.jsx';
 import { SkeletonRows } from './components/ui/index.js';
 
@@ -44,6 +44,9 @@ export default function App() {
           </Route>
           <Route element={<BriefLayout title="Triage" subtitle="Records with no item: link or file each one" />}>
             <Route path="/triage" element={<InboxPage />} />
+          </Route>
+          <Route element={<BriefLayout title="Triage by party" subtitle="Open actions by who they sit with, stale first: close, re-date or chase in one go" />}>
+            <Route path="/triage/party" element={<PartyTriagePage />} />
           </Route>
           <Route element={<BriefLayout title="Triage lists" subtitle="The old tabbed lists, until the Item Tracker replaces them" />}>
             <Route path="/triage/lists" element={<TriagePage />} />

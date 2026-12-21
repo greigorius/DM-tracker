@@ -14,7 +14,7 @@ export const NAV = [
   { to: '/cockpit', label: 'Cockpit', match: ['/cockpit'] },
   {
     to: '/triage', label: 'Inbox', match: ['/triage'],
-    tabs: [{ to: '/triage', label: 'Inbox', end: true }, { to: '/triage/lists', label: 'Old lists' }],
+    tabs: [{ to: '/triage', label: 'Inbox', end: true }, { to: '/triage/party', label: 'By party' }, { to: '/triage/lists', label: 'Old lists' }],
   },
   { to: '/brief', label: 'Brief', match: ['/brief'] },
   { to: '/workspace/items', label: 'Workspace', match: ['/workspace'] },
