@@ -164,3 +164,27 @@ test("without an API key the run won't start", async () => {
   await assert.rejects(P.startPositions(PID), /ANTHROPIC_API_KEY/);
   process.env.ANTHROPIC_API_KEY = k;
 });
+
+test('correcting a line: kept on the list, passed to the next run, and kept unless the item has news', async () => {
+  const r = await P.editLine({ projectId: PID, itemId: I51, position: 'F+P want a concealed pivot on LIN-825', blocker: '' });
+  assert.equal(r.item.position, 'F+P want a concealed pivot on LIN-825');
+  assert.equal(r.item.blocker, null, 'an empty blocker means none');
+  assert.ok(r.item.edited);
+  sent = null;
+  const doc = await P.runPositions(PID, { fetchImpl: fakeClaude, children });
+  assert.match(sent.messages[0].content, /"correctedByDM":true/);
+  assert.match(sent.messages[0].content, /corrected by the DM/);
+  const lin = doc.items.find(i => i.itemId === I51);
+  assert.equal(lin.position, 'F+P want a concealed pivot on LIN-825', 'no news for it this run: the correction stays');
+  assert.ok(lin.edited);
+  await assert.rejects(P.editLine({ projectId: PID, itemId: 'nope' }), /not in the list/);
+});
+
+test("a suggestion's corrected text is what goes to Notion", async () => {
+  const calls = [];
+  const write = { createAction: async b => { calls.push(b); return {}; }, updateRecord: async () => ({}) };
+  const doc = await P.getPositions(PID);
+  const note = doc.items.find(i => i.itemId === I20).suggestions[0];
+  await P.decide({ projectId: PID, key: note.key, decision: 'accept', edit: { text: 'Posts changing to 50×15 (not 15×50)' } }, { write });
+  assert.equal(calls[0].text, 'Posts changing to 50×15 (not 15×50)');
+});

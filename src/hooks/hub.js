@@ -397,3 +397,11 @@ export function useDecidePosition(projectId) {
     onSuccess: (_r, vars) => { if (vars.decision === 'accept') { qc.invalidateQueries({ queryKey: keys.snapshot('actions') }); qc.invalidateQueries({ queryKey: keys.snapshot('meetings') }); } },
   });
 }
+// Correct an item's position or blocker line (meeting transcripts mishear); kept for the next run
+export function useEditPosition(projectId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: vars => api('/api/positions/edit', { method: 'POST', body: { projectId, ...vars } }),
+    onSuccess: ({ item }) => qc.setQueryData(positionsKey(projectId), old => old && ({ ...old, items: old.items.map(i => (i.itemId === item.itemId ? item : i)) })),
+  });
+}

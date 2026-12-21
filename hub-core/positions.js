@@ -149,7 +149,8 @@ export async function askClaude({ project, today, context, meetings, previous },
   if (!key) throw Object.assign(new Error('ANTHROPIC_API_KEY is not set on Netlify'), { status: 503 });
   const user = [
     `Project: ${project}. Today: ${today}.`,
-    previous ? `Last run ${previous.asOf}. Its positions, for what has changed:\n${JSON.stringify(previous.items.map(i => ({ itemId: i.itemId, position: i.position, blocker: i.blocker })))}` : 'This is the first run.',
+    previous ? `Last run ${previous.asOf}. Its positions, for what has changed:\n${JSON.stringify(previous.items.map(i => ({ itemId: i.itemId, position: i.position, blocker: i.blocker, ...(i.edited && { correctedByDM: true }) })))}` : 'This is the first run.',
+    previous?.items?.some(i => i.edited) ? 'Lines marked correctedByDM were corrected by the DM (meeting transcripts mishear names, numbers and codes): treat them as right, keep their wording unless a later meeting or record changes the position, and use their spellings.' : '',
     `Live items and their records:\n${JSON.stringify(context.items)}`,
     `Open actions on no item:\n${JSON.stringify(context.unfiled)}`,
     `Meetings since the last run (${meetings.length}):`,
@@ -270,6 +271,11 @@ export async function runPositions(projectId, { fetchImpl = fetch, children } = 
     }
     const { out, usage, model } = await askClaude({ project: project.title, today, context, meetings, previous: prev.items ? prev : null }, { fetchImpl });
     const settled = settle(out, { context, meetings, rows });
+    // a line the DM corrected stays as corrected unless Claude has something newer for that item
+    for (const it of settled.items) {
+      const was = prev.items?.find(x => same(x.itemId, it.itemId));
+      if (was?.edited && !it.changed) Object.assign(it, { position: was.position, blocker: was.blocker, edited: was.edited });
+    }
     const doc = {
       projectId, project: project.title, asOf: today, generatedAt: new Date().toISOString(), model, usage,
       ...settled, decided: prev.decided || {}, running: null, error: null,
@@ -281,6 +287,23 @@ export async function runPositions(projectId, { fetchImpl = fetch, children } = 
     await store.setJSON(KEY(projectId), { ...prev, running: null, error: err.message });
     throw err;
   }
+}
+
+// ── Correcting a line ────────────────────────────────────────────────────────
+// The DM's own wording for an item's position or blocker (transcripts mishear). Kept on this run's
+// list and passed to the next run as right.
+export async function editLine(body) {
+  const { projectId, itemId } = body || {};
+  if (!projectId || !itemId) throw fail('projectId and itemId are needed', 400);
+  const store = await getHubStore();
+  const doc = await store.getJSON(KEY(projectId));
+  const it = doc?.items?.find(i => same(i.itemId, itemId));
+  if (!it) throw fail('That item is not in the list', 404);
+  if ('position' in body) it.position = String(body.position || '').trim();
+  if ('blocker' in body) it.blocker = String(body.blocker || '').trim() || null;
+  it.edited = new Date().toISOString();
+  await store.setJSON(KEY(projectId), doc);
+  return { ok: true, item: it };
 }
 
 // ── Ticking a suggestion ─────────────────────────────────────────────────────

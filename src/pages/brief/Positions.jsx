@@ -2,14 +2,15 @@
 // project, worked out by Claude from Notion and the meeting notes since the last run
 // (hub-core/positions.js). What the meetings said that Notion doesn't hold yet comes as suggestions:
 // tick to save it to Notion, × to drop it. "Please check" lists what Claude had to guess or found
-// disagreeing. Runs itself each weekday morning once a project has been run; Update runs it now.
+// disagreeing. Every line can be corrected (meeting transcripts mishear): a corrected position or
+// blocker is kept and passed to the next run as right; a suggestion's text is saved as edited. Runs itself each weekday morning once a project has been run; Update runs it now.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, X, RefreshCw, Copy, Printer, ChevronDown, ChevronRight } from 'lucide-react';
+import { Check, X, RefreshCw, Copy, Printer, ChevronDown, ChevronRight, Pencil } from 'lucide-react';
 import { Card, Badge, Button, useToast, cx } from '../../components/ui/index.js';
 import { SearchBox } from '../../components/ui/table.jsx';
-import { usePositions, useRunPositions, useDecidePosition } from '../../hooks/hub.js';
-import { Sel, DateIn } from './controls.jsx';
+import { usePositions, useRunPositions, useDecidePosition, useEditPosition } from '../../hooks/hub.js';
+import { Sel, DateIn, ctl } from './controls.jsx';
 import { BICS, fmtDay } from './shared.jsx';
 
 const KIND = { note: ['Note', 'muted'], action: ['Action', 'info'], blocker: ['Blocker', 'danger'] };
@@ -32,21 +33,29 @@ function asText(doc, items) {
 function Suggestion({ s, onDecide, busy }) {
   const [withWho, setWith] = useState(s.with || 'DM');
   const [due, setDue] = useState(s.due || '');
+  const [text, setText] = useState(s.text);
   const [label, tone] = KIND[s.kind] || KIND.note;
+  const edit = { ...(text.trim() !== s.text && { text: text.trim() }), ...(s.kind !== 'note' && { with: withWho, due: due || null }) };
   return (
     <li className="flex flex-wrap items-center gap-2 py-1.5">
       <Badge tone={tone} className="py-1">{label}</Badge>
-      <span className="text-[14px] text-text min-w-0 flex-1 basis-[14rem]">{s.text}</span>
+      <textarea aria-label={`${label} text`} value={text} onChange={e => setText(e.target.value)} rows={Math.min(4, Math.ceil(text.length / 70) || 1)}
+        className={cx(ctl, 'py-2 min-w-0 flex-1 basis-[14rem] resize-y leading-snug', text.trim() !== s.text && 'border-accent')} />
       {s.kind !== 'note' && <Sel label="With" value={withWho} onChange={setWith} options={BICS} blank="With…" className="max-w-[150px]" />}
       {s.kind !== 'note' && <DateIn label="Due" value={due} onChange={setDue} />}
-      <button type="button" className={iconBtn} disabled={busy} title="Save to Notion" aria-label={`Save ${label.toLowerCase()} to Notion`}
-        onClick={() => onDecide(s.key, 'accept', s.kind === 'note' ? undefined : { with: withWho, due: due || null })}><Check size={16} /></button>
+      <button type="button" className={iconBtn} disabled={busy || !text.trim()} title="Save to Notion" aria-label={`Save ${label.toLowerCase()} to Notion`}
+        onClick={() => onDecide(s.key, 'accept', Object.keys(edit).length ? edit : undefined)}><Check size={16} /></button>
       <button type="button" className={iconBtn} disabled={busy} title="Not needed" aria-label="Not needed" onClick={() => onDecide(s.key, 'dismiss')}><X size={16} /></button>
     </li>
   );
 }
 
-function ItemRow({ i, decided, onDecide, busy }) {
+function ItemRow({ i, decided, onDecide, busy, onEdit }) {
+  const [editing, setEditing] = useState(false);
+  const [pos, setPos] = useState(i.position || '');
+  const [blk, setBlk] = useState(i.blocker || '');
+  const start = () => { setPos(i.position || ''); setBlk(i.blocker || ''); setEditing(true); };
+  const save = () => onEdit({ itemId: i.itemId, position: pos, blocker: blk }, () => setEditing(false));
   const open = (i.suggestions || []).filter(s => !decided[s.key]);
   const saved = (i.suggestions || []).filter(s => decided[s.key]?.decision === 'accept').length;
   return (
@@ -56,9 +65,24 @@ function ItemRow({ i, decided, onDecide, busy }) {
         {i.status && <span className="font-mono text-[11px] text-muted">{i.status}</span>}
         {i.changed && <Badge tone="accent">new</Badge>}
         {saved > 0 && <span className="font-mono text-[11px] text-ok">{saved} saved</span>}
+        {i.edited && <span className="font-mono text-[11px] text-muted" title={`Corrected ${new Date(i.edited).toLocaleString('en-GB')}`}>corrected</span>}
+        {!editing && <button type="button" onClick={start} title="Correct the wording" aria-label={`Correct ${i.name}`} className="ml-auto min-h-9 min-w-9 inline-flex items-center justify-center bg-transparent border-0 text-muted hover:text-text-2 cursor-pointer"><Pencil size={15} /></button>}
       </div>
-      <p className="m-0 text-[14px] text-text-2">{i.position || <span className="text-muted">No update</span>}</p>
-      {i.blocker && <p className="m-0 text-[14px] text-danger"><span className="font-semibold">Blocker:</span> {i.blocker}</p>}
+      {editing ? (
+        <div className="flex flex-col gap-2 mt-1">
+          <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">Position
+            <textarea value={pos} onChange={e => setPos(e.target.value)} rows={2} className={cx(ctl, 'py-2 resize-y leading-snug font-sans')} autoFocus /></label>
+          <label className="flex flex-col gap-1 font-mono text-[11px] text-muted">Blocker (leave empty for none)
+            <textarea value={blk} onChange={e => setBlk(e.target.value)} rows={1} className={cx(ctl, 'py-2 resize-y leading-snug font-sans')} /></label>
+          <div className="flex gap-2">
+            <Button onClick={save} disabled={busy}>Save</Button>
+            <Button variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
+          </div>
+        </div>
+      ) : <>
+        <p className="m-0 text-[14px] text-text-2">{i.position || <span className="text-muted">No update</span>}</p>
+        {i.blocker && <p className="m-0 text-[14px] text-danger"><span className="font-semibold">Blocker:</span> {i.blocker}</p>}
+      </>}
       {i.sources?.length > 0 && <p className="m-0 font-mono text-[11px] text-muted">{i.sources.join(' · ')}</p>}
       {open.length > 0 && <ul className="m-0 mt-1 p-0 pl-3 list-none border-l-2 border-accent/50">{open.map(s => <Suggestion key={s.key} s={s} onDecide={onDecide} busy={busy} />)}</ul>}
     </li>
@@ -70,6 +94,7 @@ export function Positions({ project }) {
   const { data: doc, isPending, error } = usePositions(project);
   const run = useRunPositions(project);
   const decide = useDecidePosition(project);
+  const edit = useEditPosition(project);
   const [filter, setFilter] = useState('all');
   const [q, setQ] = useState('');
   const [showMeetings, setShowMeetings] = useState(false);
@@ -89,6 +114,7 @@ export function Positions({ project }) {
     onSuccess: () => { if (decision === 'accept') toast.show('Saved to Notion'); },
     onError: e => toast.show(`Not saved: ${e.message}`, { tone: 'danger' }),
   });
+  const onEdit = (vars, done) => edit.mutate(vars, { onSuccess: () => { done(); toast.show('Corrected'); }, onError: e => toast.show(`Not saved: ${e.message}`, { tone: 'danger' }) });
   const onRun = () => run.mutate(undefined, { onError: e => toast.show(e.message, { tone: 'danger' }) });
   const running = !!doc?.running || run.isPending;
   const checks = [...(doc?.checks || []), ...(doc?.unmatched || []).map(u => ({ ...u, unmatched: true }))].filter(c => !decided[c.key]);
@@ -155,7 +181,7 @@ export function Positions({ project }) {
             ))}
             <span className="ml-auto font-mono text-[12px] text-muted">{items.length} of {doc.items.length} items</span>
           </div>
-          <Card><ul className="m-0 p-0 list-none">{items.map(i => <ItemRow key={i.itemId} i={i} decided={decided} onDecide={onDecide} busy={decide.isPending} />)}</ul></Card>
+          <Card><ul className="m-0 p-0 list-none">{items.map(i => <ItemRow key={i.itemId} i={i} decided={decided} onDecide={onDecide} onEdit={onEdit} busy={decide.isPending || edit.isPending} />)}</ul></Card>
         </>
       )}
 
