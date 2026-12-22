@@ -5,7 +5,7 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSnapshots, useCreateAction, useCreateRfi, useCreateVariation } from '../../hooks/hub.js';
-import { isOpenItem } from '../../../hub-core/team.js';
+import { isFileableItem } from '../../../hub-core/team.js';
 import { useActiveMeeting } from '../../pages/meetings/useMeeting.js';
 import { useToast } from './Toast.jsx';
 import { cx } from './primitives.jsx';
@@ -33,7 +33,7 @@ export function QuickAddBar() {
   const groups = useMemo(() => {
     const cur = storedProject();
     const live = s.projects.filter(p => !p.archived && /^in progress$/i.test(p.status || ''));
-    return live.map(p => ({ id: p.id, name: p.title, items: s.tasks.filter(t => t.projectId === p.id && isOpenItem(t)).sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true })) }))
+    return live.map(p => ({ id: p.id, name: p.title, items: s.tasks.filter(t => t.projectId === p.id && isFileableItem(t)).sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true })) }))
       .filter(g => g.items.length).sort((a, b) => (b.id === cur) - (a.id === cur) || a.name.localeCompare(b.name));
   }, [s.tasks, s.projects]);
   const itemName = id => s.tasks.find(t => t.id === id)?.title;

@@ -75,6 +75,10 @@ function emailRows(dt, todos, actions) {
 
 /** Item still in design: not omitted, not In Production or later (design complete). */
 export const isOpenItem = i => !i.archived && i.status !== 'Omitted' && !DESIGN_CLOSED.test(i.status || '');
+// An item a note, action or to-do can still be filed on: anything not closed out. Design Complete,
+// In Production / Manufacture and On Site items still collect site and production actions.
+const FINISHED = /^(omitted|close out|pc approved|complete)$/i;
+export const isFileableItem = i => !i.archived && !FINISHED.test(i.status || '');
 
 /**
  * A DT's open items (item DT, or DT on one of its drawings), still in design: In
