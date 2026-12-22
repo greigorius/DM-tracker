@@ -14,6 +14,7 @@ import { getSnapshots } from './read.js';
 import { getHubStore } from './store.js';
 import { DONE_ITEM_STATUSES, OPEN_RFI_STATUSES, londonToday, addDays } from './derive.js';
 import { meetingText } from './meeting-text.js';
+import { readStream, strictSchema } from './claude.js';
 
 export const KEY = projectId => `positions/${bare(projectId)}`;
 const MEETING_KEY = id => `positions/meeting/${bare(id)}`;
@@ -117,33 +118,6 @@ const SCHEMA = {
   required: ['items', 'checks', 'unmatched', 'filing', 'meetings'],
 };
 
-// A streamed Messages response, put back together: { content: [{type:'text', text}], stop_reason, usage, model }
-async function readStream(res) {
-  const out = { content: [], stop_reason: null, usage: {}, model: null, error: null };
-  const handle = ev => {
-    if (ev.type === 'message_start') { out.model = ev.message?.model; Object.assign(out.usage, ev.message?.usage || {}); }
-    else if (ev.type === 'content_block_start') out.content[ev.index] = { type: ev.content_block?.type, text: ev.content_block?.text || '' };
-    else if (ev.type === 'content_block_delta' && ev.delta?.type === 'text_delta') { (out.content[ev.index] ||= { type: 'text', text: '' }).text += ev.delta.text; }
-    else if (ev.type === 'message_delta') { out.stop_reason = ev.delta?.stop_reason ?? out.stop_reason; Object.assign(out.usage, ev.usage || {}); }
-    else if (ev.type === 'error') out.error = ev.error || { message: 'stream error' };
-  };
-  const dec = new TextDecoder(); let buf = '';
-  const lines = chunk => { buf += chunk; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.startsWith('data:')) { try { handle(JSON.parse(line.slice(5))); } catch { /* keep-alive */ } } } };
-  if (res.body?.getReader) { const r = res.body.getReader(); for (;;) { const { done, value } = await r.read(); if (done) break; lines(dec.decode(value, { stream: true })); } }
-  else lines(await res.text());
-  lines('\n');
-  out.content = out.content.filter(Boolean);
-  return out;
-}
-
-// Structured outputs want every object closed: no properties beyond the ones listed
-const strictSchema = node => {
-  if (Array.isArray(node)) return node.map(strictSchema);
-  if (!node || typeof node !== 'object') return node;
-  const out = Object.fromEntries(Object.entries(node).map(([k, v]) => [k, strictSchema(v)]));
-  if (out.type === 'object' && out.additionalProperties === undefined) out.additionalProperties = false;
-  return out;
-};
 
 export async function askClaude({ project, today, context, meetings, previous }, { fetchImpl = fetch, key = process.env.ANTHROPIC_API_KEY, model = process.env.ANTHROPIC_MODEL || 'claude-sonnet-5-5' } = {}) {
   if (!key) throw Object.assign(new Error('ANTHROPIC_API_KEY is not set on Netlify'), { status: 503 });

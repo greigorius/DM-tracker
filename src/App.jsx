@@ -2,8 +2,7 @@ import { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { ROUTES, pages } from './routes.jsx';
 
-const { briefLayout: BriefLayout, dailyBrief: DailyBrief, brief: BriefPage, triage: TriagePage, inbox: InboxPage, positions: PositionsPage } = pages;
-import Cockpit from './pages/Cockpit.jsx';
+const { briefLayout: BriefLayout, dailyBrief: DailyBrief, brief: BriefPage, positions: PositionsPage, inboxTriage: InboxTriagePage } = pages;
 import { SkeletonRows } from './components/ui/index.js';
 
 function PageFallback() {
@@ -37,38 +36,47 @@ export default function App() {
     <BrowserRouter>
       <Suspense fallback={<PageFallback />}>
         <Routes>
-          <Route path="/cockpit" element={<Cockpit />} />
-          <Route element={<BriefLayout title="Brief" subtitle="My day and the latest movements across the Hub" />}>
-            <Route path="/brief" element={<BriefPage />} />
+          <Route element={<BriefLayout title="Inbox" subtitle="Sort every loose note, action and record onto its item" />}>
+            <Route path="/inbox" element={<InboxTriagePage />} />
+          </Route>
+          <Route element={<BriefLayout title="Current position" subtitle="Where each item stands and what's blocking it, from Notion and the meeting notes" />}>
+            <Route path="/inbox/position" element={<PositionsPage />} />
+          </Route>
+          <Route element={<BriefLayout title="Reports" subtitle="What needs you, and the latest movements across the Hub" />}>
+            <Route path="/reports" element={<BriefPage />} />
             <Route path="/brief/classic" element={<DailyBrief />} />
-          </Route>
-          <Route element={<BriefLayout title="Triage" subtitle="Where each item stands and what's blocking it, from Notion and the meeting notes" />}>
-            <Route path="/triage" element={<PositionsPage />} />
-          </Route>
-          <Route element={<BriefLayout title="To file" subtitle="Records with no item: link or file each one" />}>
-            <Route path="/triage/inbox" element={<InboxPage />} />
-          </Route>
-          <Route element={<BriefLayout title="Triage lists" subtitle="The old tabbed lists, until the Item Tracker replaces them" />}>
-            <Route path="/triage/lists" element={<TriagePage />} />
           </Route>
           {ROUTES.map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}
 
-          {/* Old paths */}
-          <Route path="/brief/triage" element={<KeepQuery to="/triage" />} />
+          {/* Old paths (Hub simplification, Dec 2026: Home · Inbox · Trackers · Registers · Reports) */}
+          <Route path="/cockpit" element={<KeepQuery to="/" />} />
+          <Route path="/brief" element={<KeepQuery to="/reports" />} />
+          <Route path="/brief/triage" element={<Navigate to="/inbox" replace />} />
+          <Route path="/triage" element={<Navigate to="/inbox" replace />} />
+          <Route path="/triage/inbox" element={<Navigate to="/inbox" replace />} />
+          <Route path="/triage/lists" element={<Navigate to="/inbox" replace />} />
+          <Route path="/trackers/actions" element={<KeepQuery to="/trackers" />} />
+          <Route path="/trackers/drawings" element={<KeepQuery to="/registers/drawings" />} />
+          <Route path="/trackers/rfis" element={<KeepQuery to="/registers/rfis" />} />
+          <Route path="/trackers/variations" element={<KeepQuery to="/registers/variations" />} />
+          <Route path="/trackers/finishes-schedule" element={<KeepQuery to="/registers/finishes" />} />
+          <Route path="/drawings" element={<KeepQuery to="/registers/drawings" />} />
+          <Route path="/registers" element={<Navigate to="/registers/drawings" replace />} />
+          <Route path="/workspace" element={<Navigate to="/" replace />} />
+          <Route path="/workspace/items" element={<KeepQuery to="/" />} />
+          <Route path="/workspace/projects" element={<Navigate to="/" replace />} />
+          <Route path="/workspace/team" element={<Navigate to="/trackers/team" replace />} />
+          <Route path="/workspace/suppliers" element={<Navigate to="/trackers/suppliers" replace />} />
+          <Route path="/trackers/item-schedule" element={<KeepQuery to="/" />} />
+          <Route path="/trackers/task-schedule" element={<Navigate to="/trackers/team" replace />} />
+          <Route path="/trackers/tasks" element={<Navigate to="/trackers/team" replace />} />
+          <Route path="/tasks" element={<Navigate to="/trackers/team" replace />} />
+          <Route path="/team" element={<Navigate to="/trackers/team" replace />} />
           <Route path="/timeline" element={<Navigate to="/programme?tab=table" replace />} />
           <Route path="/timeline/:projectId" element={<TimelineRedirect />} />
           <Route path="/project/:projectId" element={<ProjectRedirect />} />
           <Route path="/client/:clientId" element={<Navigate to="/programme" replace />} />
           <Route path="/scheduling" element={<Navigate to="/programme" replace />} />
-          <Route path="/trackers/task-schedule" element={<KeepQuery to="/workspace/team" />} />
-          <Route path="/tasks" element={<KeepQuery to="/workspace/team" />} />
-          <Route path="/team" element={<KeepQuery to="/workspace/team" />} />
-          <Route path="/drawings" element={<KeepQuery to="/trackers/drawings" />} />
-          <Route path="/trackers" element={<Navigate to="/trackers/actions" replace />} />
-          <Route path="/workspace" element={<Navigate to="/workspace/items" replace />} />
-          <Route path="/trackers/item-schedule" element={<KeepQuery to="/workspace/items" />} />
-          <Route path="/trackers/team" element={<KeepQuery to="/workspace/team" />} />
-          <Route path="/trackers/tasks" element={<KeepQuery to="/workspace/team" />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

@@ -1,7 +1,6 @@
 // Triage › Positions: the front page of Triage, for the chosen project.
-//   1. To triage (TriageQueue.jsx): every loose note and action, and what the meeting notes suggest,
-//      one line each: set item, who and due, tick to file it, or bin it.
-//   2. Each live item's position and blocker, worked out by Claude from Notion and the meeting notes
+// (The loose notes and actions it suggests are on Inbox › Triage, TriageQueue.jsx.)
+//   Each live item's position and blocker, worked out by Claude from Notion and the meeting notes
 //      (hub-core/positions.js). Lines can be corrected; a correction is kept and passed to the next run.
 // Runs itself each weekday morning once a project has been run; Update runs it now.
 import { useMemo, useState } from 'react';
@@ -10,7 +9,6 @@ import { Check, X, RefreshCw, Copy, Printer, ChevronDown, ChevronRight, Pencil }
 import { Card, Badge, Button, useToast, cx } from '../../components/ui/index.js';
 import { SearchBox } from '../../components/ui/table.jsx';
 import { usePositions, useRunPositions, useEditPosition } from '../../hooks/hub.js';
-import { TriageQueue } from './TriageQueue.jsx';
 import { Sel, DateIn, ctl } from './controls.jsx';
 import { BICS, fmtDay } from './shared.jsx';
 
@@ -41,7 +39,7 @@ function ItemRow({ i, decided, busy, onEdit }) {
   return (
     <li id={`pos-${i.itemId}`} className="px-4 py-3 border-b border-line last:border-b-0 flex flex-col gap-1 scroll-mt-4">
       <div className="flex flex-wrap items-baseline gap-2">
-        <Link to={`/workspace/items?item=${i.itemId}`} className="text-[15px] font-semibold text-text no-underline hover:underline">{i.name}</Link>
+        <Link to={`/?item=${i.itemId}`} className="text-[15px] font-semibold text-text no-underline hover:underline">{i.name}</Link>
         {i.status && <span className="font-mono text-[11px] text-muted">{i.status}</span>}
         {i.changed && <Badge tone="accent">new</Badge>}
         {saved > 0 && <span className="font-mono text-[11px] text-ok">{saved} saved</span>}
@@ -98,7 +96,7 @@ export function Positions({ project }) {
     <div className="flex flex-col gap-4">
       <Card className="p-4 flex flex-wrap items-center gap-3">
         <div className="flex flex-col gap-0.5 min-w-[16rem] flex-1">
-          <h2 className="m-0 text-[17px] font-semibold text-text">Triage · item positions and blockers{doc?.asOf ? ` at ${fmtDay(doc.asOf)}` : ''}</h2>
+          <h2 className="m-0 text-[17px] font-semibold text-text">Item positions and blockers{doc?.asOf ? ` at ${fmtDay(doc.asOf)}` : ''}</h2>
           <p className="m-0 font-mono text-[12px] text-muted">
             {running ? 'Updating from Notion and the meeting notes… (a minute or two)'
               : doc?.generatedAt ? `Updated ${when(doc.generatedAt)} · ${read} meeting${read === 1 ? '' : 's'} read`
@@ -112,8 +110,6 @@ export function Positions({ project }) {
           <button type="button" className={iconBtn} title="Print or save as PDF" aria-label="Print or save as PDF" onClick={() => window.print()}><Printer size={16} /></button>
         </>}
       </Card>
-
-      {doc && <TriageQueue doc={doc} project={project} />}
 
       {doc?.items?.length > 0 && (
         <>
