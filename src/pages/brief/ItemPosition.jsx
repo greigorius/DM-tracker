@@ -3,7 +3,7 @@
 // editable (saved on change); the rest are shown read-only. Worked out in the
 // browser from the snapshots with the same rules as the automation
 // (hub-core/item-status.js → netlify/functions/_statusRules.js).
-import { useState } from 'react';
+
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
 import { Badge, useToast, cx } from '../../components/ui/index.js';
@@ -12,6 +12,7 @@ import { latestSubmission } from '../../../netlify/functions/_statusRules.js';
 import { statusModel, linked, bare, TONE, PAUSE_TYPES, PLAN_KEY } from './statusModel.js';
 import { Sel, DateIn, Mini, Check } from './controls.jsx';
 import { fmtDay } from './shared.jsx';
+import { LineTable, RfiLine as RfiOne, rfiCols, rfiHead, VcLine as VcOne, vcCols, vcHead, DrawingLine, dwgCols, dwgHead } from '../items/lines.jsx';
 
 export const St = ({ v }) => (v ? <Badge tone={TONE[v] || 'muted'} className="py-1">{v}</Badge> : <span className="font-mono text-[12px] text-muted">blank</span>);
 export const Move = ({ from, to }) => (from === to ? <St v={to} /> : <span className="inline-flex items-center gap-2"><St v={from} /><ArrowRight size={13} className="text-muted" aria-hidden="true" /><St v={to} /></span>);
@@ -58,66 +59,8 @@ function Section({ title, empty, children }) {
   );
 }
 
-function RfiLine({ r, holding, lookups, t }) {
-  const save = useSave('rfis');
-  return (
-    <li className={cx('flex flex-col gap-1 pl-3 border-l-2', holding ? 'border-danger' : 'border-line')}>
-      <span className="text-[14px]">
-        <Ext href={r.url}>{`RFI-${String(r.number ?? '?').padStart(3, '0')} ${r.title || ''}`}</Ext>{' '}
-        {holding && <Badge tone="danger">Holding</Badge>}
-        <span className="font-mono text-[12px] text-muted">{[r.tbcBy && `TBC ${r.tbcBy}`, r.raised && `raised ${fmtDay(r.raised)}`, r.due && `due ${fmtDay(r.due)}`].filter(Boolean).map(x => ` · ${x}`).join('')}</span>
-      </span>
-      <span className="flex flex-wrap items-center gap-2">
-        <Sel label="RFI status" value={r.status} onChange={v => save(r.id, { status: v || null })} blank="No status" options={lookups.rfiStatuses || []} />
-        <Check label="Stops work" checked={r.stopsWork} onChange={v => save(r.id, { stopsWork: v })} />
-        <Lbl>Responded</Lbl>
-        <DateIn label="Date responded" value={r.responded} onChange={v => save(r.id, { responded: v || null })} />
-        {!r.responded && <Mini onClick={() => save(r.id, { responded: t })}>Today</Mini>}
-      </span>
-    </li>
-  );
-}
 
-function VcLine({ v, holding, lookups, t }) {
-  const save = useSave('variations');
-  const byType = PAUSE_TYPES.has(v.type);
-  const pauses = v.pauseOverride === 'Pauses' || (!v.pauseOverride && byType);
-  return (
-    <li className={cx('flex flex-col gap-1 pl-3 border-l-2', holding ? 'border-danger' : 'border-line')}>
-      <span className="text-[14px]">
-        <Ext href={v.url}>{[v.code, v.title].filter(Boolean).join(' ') || 'Untitled variation'}</Ext>{' '}
-        {holding ? <Badge tone="danger">Holding</Badge> : <Badge tone={pauses ? 'accent' : 'muted'}>{pauses ? 'Pauses (not active)' : 'Logged only · doesn’t take the item’s ball in court'}</Badge>}
-        <span className="font-mono text-[12px] text-muted">{[v.type || 'No type', v.bic && `BIC ${v.bic}`].filter(Boolean).map(x => ` · ${x}`).join('')}</span>
-      </span>
-      <span className="flex flex-wrap items-center gap-2">
-        <Sel label="Variation status" value={v.status} onChange={x => save(v.id, { status: x || null })} blank="No status" options={lookups.vcStatuses || []} />
-        <Sel label="Pause override" value={v.pauseOverride} onChange={x => save(v.id, { pauseOverride: x || null })}
-          blank={v.type ? `By type: ${byType ? 'pauses' : 'doesn’t pause'}` : 'By type (no type)'} options={lookups.vcPause || ['Pauses', 'Does not pause']} />
-        <Lbl>Sits with</Lbl><Sel label="Variation sits with (TBC by)" value={(v.tbcBy || [])[0] || ''} onChange={x => save(v.id, { tbcBy: x ? [x] : [] })} blank="Sits with…" options={lookups.vcTbcBy || []} />
-        <Lbl>Requested</Lbl><DateIn label="Change request date" value={v.requested} onChange={x => save(v.id, { requested: x || null })} />
-        <Lbl>Decided</Lbl><DateIn label="Decision date" value={v.decision} onChange={x => save(v.id, { decision: x || null })} />
-        {!v.decision && <Mini onClick={() => save(v.id, { decision: t })}>Today</Mini>}
-      </span>
-    </li>
-  );
-}
 
-// Withdraw an obsolete drawing: today's date + a reason on the drawing schedule. It then
-// drops out of item counts, stages, programme dates and DT lists (reinstate from the list).
-function Withdraw({ x, t, onSave }) {
-  const [open, setOpen] = useState(false);
-  const [why, setWhy] = useState('');
-  if (!open) return <Mini onClick={() => setOpen(true)}>Withdraw</Mini>;
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <input autoFocus value={why} onChange={e => setWhy(e.target.value)} placeholder="Reason (e.g. superseded by 34420)" aria-label={`Reason for withdrawing ${x.title || 'drawing'}`}
-        onKeyDown={e => { if (e.key === 'Enter') { onSave({ withdrawn: t, withdrawnReason: why.trim() || null }); setOpen(false); } if (e.key === 'Escape') setOpen(false); }}
-        className="min-h-9 w-[240px] px-2 bg-ground border border-line-strong text-[13px] outline-none focus:border-accent" />
-      <Mini onClick={() => { onSave({ withdrawn: t, withdrawnReason: why.trim() || null }); setOpen(false); }}>Confirm</Mini>
-      <Mini onClick={() => setOpen(false)}>Cancel</Mini>
-    </span>
-  );
-}
 
 /** The full position, with trigger fields. */
 // parts: which sections to show — 'status', 'rfis', 'vcs', 'drawings' (default all)
@@ -156,32 +99,23 @@ export function ItemPosition({ itemId, d, lookups = {}, parts = ['status', 'rfis
         </span>
       </Section>}
       {show('rfis') && <Section title={`RFIs${closedRfis ? ` · ${closedRfis} closed not shown` : ''}`} empty={!l.openRfis.length}>
-        <ul className="m-0 p-0 list-none flex flex-col gap-2">{l.openRfis.map(r => <RfiLine key={r.id} r={r} holding={l.rfiHold(r)} lookups={lookups} t={t} />)}</ul>
+        <LineTable cols={rfiCols(false)} head={rfiHead(false)} minWidth={820}>{l.openRfis.map(r => <RfiOne key={r.id} r={r} holding={l.rfiHold(r)} lookups={lookups} today={t} />)}</LineTable>
       </Section>}
       {show('vcs') && <Section title={`Variations${decidedVcs ? ` · ${decidedVcs} decided not shown` : ''}`} empty={!l.openVcs.length}>
-        <ul className="m-0 p-0 list-none flex flex-col gap-2">{l.openVcs.map(v => <VcLine key={v.id} v={v} holding={l.vcHold(v)} lookups={lookups} t={t} />)}</ul>
+        <LineTable cols={vcCols(false)} head={vcHead(false)} minWidth={820}>{l.openVcs.map(v => <VcOne key={v.id} v={v} holding={l.vcHold(v)} pausesByType={PAUSE_TYPES.has(v.type)} lookups={lookups} />)}</LineTable>
       </Section>}
       {show('drawings') && <Section title="Drawings (status set by Drawing Flow; pick the DT drawing each one)" empty={!l.dws.length}>
-        <ul className="m-0 p-0 list-none flex flex-col gap-1.5">
+        <LineTable cols={dwgCols} head={dwgHead} minWidth={760}>
           {l.dws.filter(x => !x.withdrawn).map(x => {
             const r = ruled.get(bare(x.id));
             const last = latestSubmission((m.subsOf.get(bare(x.id)) || []).map(s => ({ ...s, created: s.createdAt })));
-            return (
-              <li key={x.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
-                <Ext href={x.url}>{x.title || 'No number'}</Ext>
-                {(x.stage || x.rev) && <span className="font-mono text-[12px] text-text-2">{[x.stage && String(x.stage).split(' - ')[0], x.rev && `(${x.rev})`].filter(Boolean).join(' ')}</span>}
-                <Sel label={`DT for ${x.title || 'drawing'}`} value={x.dtIds?.[0] || ''} onChange={v => assignDt(x, v)} blank="DT…" options={dtOptions} />
-                {r && !x.lockStatus ? <Move from={x.status} to={r.proposed} /> : <St v={x.status} />}
-                {x.lockStatus && <Badge tone="muted">Locked</Badge>}
-                <span className="font-mono text-[12px] text-muted">
-                  {[last ? `last: ${[last.stage, last.status, last.grade].filter(Boolean).join(' ')}${last.blocked ? ' · BLOCKED' : ''}` : 'no submissions',
-                    x.c01?.signOff && `C01 signed ${fmtDay(x.c01.signOff)}`, x.prd?.scheduled && `production ${fmtDay(x.prd.scheduled)}`].filter(Boolean).join(' · ')}
-                </span>
-                <Withdraw x={x} t={t} onSave={set => saveDwg(x.id, set)} />
-              </li>
-            );
+            const lastText = [last ? `${[last.stage, last.status, last.grade].filter(Boolean).join(' ')}${last.blocked ? ' · BLOCKED' : ''}` : 'no submissions',
+              x.c01?.signOff && `C01 signed ${fmtDay(x.c01.signOff)}`, x.prd?.scheduled && `production ${fmtDay(x.prd.scheduled)}`].filter(Boolean).join(' · ');
+            return <DrawingLine key={x.id} x={x} dtOptions={dtOptions} onDt={v => assignDt(x, v)} last={lastText}
+              status={<span className="inline-flex items-center gap-1.5">{r && !x.lockStatus ? <Move from={x.status} to={r.proposed} /> : <St v={x.status} />}{x.lockStatus && <Badge tone="muted">Locked</Badge>}</span>}
+              onWithdraw={why => saveDwg(x.id, { withdrawn: t, withdrawnReason: why })} />;
           })}
-        </ul>
+        </LineTable>
         {l.dws.some(x => x.withdrawn) && (
           <details className="mt-1">
             <summary className="cursor-pointer font-mono text-[12px] text-muted">{l.dws.filter(x => x.withdrawn).length} withdrawn (left out of counts and programme dates)</summary>
