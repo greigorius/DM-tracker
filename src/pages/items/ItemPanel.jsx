@@ -19,10 +19,11 @@ import { bicSet } from '../actions/party.js';
 import { useActiveMeeting } from '../meetings/useMeeting.js';
 import { ProgrammeEditor } from './ProgrammeEditor.jsx';
 import { MetricBadges, Blockers } from './ItemSummary.jsx';
-import { itemSummary, groupByAssignee } from './summary.js';
+import { itemSummary } from './summary.js';
 import { trackForecasts, nextWithRev } from '../../hooks/programmeDates.js';
 import { useDraftIds, draftKey } from './drafts.js';
 import { ItemThread } from './ItemThread.jsx';
+import { LineTable, ActionLine, actionCols, actionHead, TodoLine, todoCols, todoHead } from './lines.jsx';
 import { itemThread } from '../../../hub-core/item-thread.js';
 
 import { TODO_STATUSES, fmtAction } from '../../../hub-core/team.js';
@@ -228,6 +229,9 @@ const PEEKS = [
   { id: 'drawings', title: 'Drawings' },
 ];
 
+// Open first; then blockers, then by due date; notes after actions
+const lineOrder = rows => [...rows].sort((a, b) => (a.done - b.done) || ((a.type === 'Note') - (b.type === 'Note')) || ((b.blocks ? 1 : 0) - (a.blocks ? 1 : 0)) || String(a.due || '9999').localeCompare(String(b.due || '9999')));
+
 // ── Panel ───────────────────────────────────────────────────────────────────
 export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onClose, dates }) {
   const today = d.today;
@@ -237,7 +241,6 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
   const actions = useMemo(() => d.all.actions.filter(a => !a.archived && has(a.itemIds, item.id))
     .sort((a, b) => (a.done - b.done) || String(b.received || b.createdAt).localeCompare(String(a.received || a.createdAt))), [d.all.actions, item.id]);
   const itemTodos = useMemo(() => todos.filter(t => !t.archived && has(t.itemIds, item.id)).sort((a, b) => (a.done - b.done) || String(a.end || '9').localeCompare(String(b.end || '9'))), [todos, item.id]);
-  const suppliers = useMemo(() => (d.all.suppliers || []).filter(x => !x.archived).map(x => ({ value: x.id, label: x.title || 'Untitled' })).sort((a, b) => a.label.localeCompare(b.label)), [d.all.suppliers]);
   const people = useMemo(() => [...d.all.team].filter(p => !p.archived).sort((a, b) => (a.title || '').localeCompare(b.title || '')).map(p => ({ value: p.id, label: p.title })), [d.all.team]);
 
   const rule = statusModel(d).items.get(bare(item.id));
@@ -257,8 +260,6 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
   const dtName = d.personName(item.dtIds?.[0]);
 
   // Lists sub-divided by assignee: the person responsible, else who it sits with
-  const actionGroups = groupByAssignee(shown, a => (a.type === 'Note' ? 'Notes' : (a.personIds || []).map(d.personName).filter(Boolean).join(', ') || a.bic || 'Unassigned'));
-  const todoGroups = groupByAssignee(itemTodos, t => d.personName(t.personIds?.[0]) || 'Unassigned');
 
   // Side peeks: one open at a time, closed when you pick another item
   const [peekState, setPeekState] = useState(null);
@@ -373,7 +374,7 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
       )}
 
       {peek && (
-        <SidePeek title={PEEKS.find(p => p.id === peek).title} count={cards[peek].count} subtitle={item.title || 'Untitled'} onClose={closePeek}>
+        <SidePeek title={PEEKS.find(p => p.id === peek).title} count={cards[peek].count} subtitle={item.title || 'Untitled'} onClose={closePeek} wide={peek !== 'thread'}>
           {peek === 'thread' && <ItemThread item={item} d={d} showTitle={false} />}
 
           {peek === 'actions' && (
@@ -383,20 +384,16 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
                   {showDoneActions ? 'Hide' : 'Show'} {doneActions} closed
                 </button>
               )}
-              {shown.length ? actionGroups.map(g => (
-                <AssigneeGroup key={g.key} label={g.label} count={g.rows.filter(a => !a.done).length}>
-                  <ul className="m-0 p-0 list-none flex flex-col gap-3">{g.rows.map(a => <ActionRow key={a.id} a={a} itemId={item.id} lookups={lookups} today={today} team={d.all.team} suppliers={suppliers} />)}</ul>
-                </AssigneeGroup>
-              )) : <span className="text-[13px] text-muted">None open</span>}
+              <LineTable cols={actionCols(false)} head={actionHead(false)} minWidth={820} empty={!shown.length && 'None open'}>
+                {lineOrder(shown).map(a => <ActionLine key={a.id} a={a} itemId={item.id} team={d.all.team} suppliers={d.all.suppliers || []} today={today} />)}
+              </LineTable>
             </>
           )}
 
           {peek === 'todos' && (
-            itemTodos.length ? todoGroups.map(g => (
-              <AssigneeGroup key={g.key} label={g.label} count={g.rows.filter(t => !t.done).length}>
-                <ul className="m-0 p-0 list-none flex flex-col gap-3">{g.rows.map(t => <TodoRow key={t.id} t={t} people={people} actions={d.all.actions} lookups={lookups} />)}</ul>
-              </AssigneeGroup>
-            )) : <span className="text-[13px] text-muted">None · use → Task on an action to add one</span>
+            <LineTable cols={todoCols(false)} head={todoHead(false)} minWidth={780} empty={!itemTodos.length && 'None · use ⋯ › Make it a DT to-do on an action to add one'}>
+              {itemTodos.map(t => <TodoLine key={t.id} t={t} people={people} actions={d.all.actions} lookups={lookups} today={today} />)}
+            </LineTable>
           )}
 
           {peek === 'rfis' && <ItemPosition itemId={item.id} d={d} lookups={lookups} parts={['rfis', 'vcs']} />}
