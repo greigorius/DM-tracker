@@ -18,7 +18,7 @@ const FIXED = new Set(['ref', 'title']); // always in the table: the ref is how 
  * showParty: start with the "With" column on (mixed companies)
  * intro: optional greeting/intro text (defaults to the supplier wording)
  */
-export function EmailTablePopup({ rows, today, heading, email, contactName, showParty, intro: introText, onClose }) {
+export function EmailTablePopup({ rows, today, heading, email, contactName, showParty, intro: introText, label = 'Email', extra, onClose }) {
   const toast = useToast();
   const dialog = useRef(null);
   const [colsStored, setColsStored] = useStored('hub.emailTable.cols', DEFAULT_COLS);
@@ -69,9 +69,9 @@ export function EmailTablePopup({ rows, today, heading, email, contactName, show
 
   return (
     <div className="fixed inset-0 z-50 bg-ground/80 flex items-stretch sm:items-center justify-center sm:p-6" onPointerDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Email table for ${heading}`} className="bg-surface border border-line-strong w-full max-w-[980px] h-full sm:h-auto sm:max-h-[90vh] flex flex-col outline-none">
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`${label} for ${heading}`} className="bg-surface border border-line-strong w-full max-w-[980px] h-full sm:h-auto sm:max-h-[90vh] flex flex-col outline-none">
         <div className="flex items-center gap-3 px-4 min-h-14 border-b border-line">
-          <h2 className="m-0 text-[16px] font-semibold truncate">Email · {heading}</h2>
+          <h2 className="m-0 text-[16px] font-semibold truncate">{label} · {heading}</h2>{extra}
           <span className="font-mono text-[12px] text-muted shrink-0">{rows.length} open</span>
           <button type="button" onClick={onClose} aria-label="Close" className="ml-auto min-h-11 min-w-11 inline-flex items-center justify-center bg-transparent border-0 text-muted hover:text-text cursor-pointer"><X size={18} /></button>
         </div>
