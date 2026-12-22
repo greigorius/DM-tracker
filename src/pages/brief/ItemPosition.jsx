@@ -78,6 +78,7 @@ export function ItemPosition({ itemId, d, lookups = {}, parts = ['status', 'rfis
   const closedRfis = l.rfis.length - l.openRfis.length, decidedVcs = l.vcs.length - l.openVcs.length;
   if (!row) return null;
   const dtOptions = (d.dts || []).map(x => ({ value: x.id, label: x.name }));
+  const dCols = dwgCols(Math.max(0, ...l.dws.map(x => (x.title || '').length)));
   // A drawing's DT. The item keeps the DT who started it; if it has none yet,
   // the first DT given a drawing becomes the item's DT too.
   const assignDt = (x, v) => {
@@ -105,13 +106,13 @@ export function ItemPosition({ itemId, d, lookups = {}, parts = ['status', 'rfis
         <LineTable cols={vcCols(false)} head={vcHead(false)} minWidth={820}>{l.openVcs.map(v => <VcOne key={v.id} v={v} holding={l.vcHold(v)} pausesByType={PAUSE_TYPES.has(v.type)} lookups={lookups} />)}</LineTable>
       </Section>}
       {show('drawings') && <Section title="Drawings (status set by Drawing Flow; pick the DT drawing each one)" empty={!l.dws.length}>
-        <LineTable cols={dwgCols} head={dwgHead} minWidth={760}>
+        <LineTable cols={dCols} head={dwgHead} minWidth={760}>
           {l.dws.filter(x => !x.withdrawn).map(x => {
             const r = ruled.get(bare(x.id));
             const last = latestSubmission((m.subsOf.get(bare(x.id)) || []).map(s => ({ ...s, created: s.createdAt })));
             const lastText = [last ? `${[last.stage, last.status, last.grade].filter(Boolean).join(' ')}${last.blocked ? ' · BLOCKED' : ''}` : 'no submissions',
               x.c01?.signOff && `C01 signed ${fmtDay(x.c01.signOff)}`, x.prd?.scheduled && `production ${fmtDay(x.prd.scheduled)}`].filter(Boolean).join(' · ');
-            return <DrawingLine key={x.id} x={x} dtOptions={dtOptions} onDt={v => assignDt(x, v)} last={lastText}
+            return <DrawingLine key={x.id} x={x} cols={dCols} dtOptions={dtOptions} onDt={v => assignDt(x, v)} last={lastText}
               status={<span className="inline-flex items-center gap-1.5">{r && !x.lockStatus ? <Move from={x.status} to={r.proposed} /> : <St v={x.status} />}{x.lockStatus && <Badge tone="muted">Locked</Badge>}</span>}
               onWithdraw={why => saveDwg(x.id, { withdrawn: t, withdrawnReason: why })} />;
           })}

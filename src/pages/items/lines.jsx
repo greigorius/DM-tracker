@@ -306,13 +306,15 @@ export function VcLine({ v, item, projectName, showItem, holding, pausesByType, 
 }
 
 // ── Drawings ────────────────────────────────────────────────────────────────
-export const dwgCols = 'minmax(8rem,11rem) 6.5rem minmax(8rem,11rem) minmax(9rem,12rem) minmax(12rem,1fr) 2.75rem';
+// The number column is as wide as the longest drawing number (13px mono ≈ 8px a character) so every
+// number shows in full; the rest are kept compact and sit to the right
+export const dwgCols = (longest = 24) => `${Math.max(9, longest) * 8 + 16}px 6rem minmax(8rem,10rem) minmax(8rem,10rem) minmax(10rem,1fr) 2.75rem`;
 export const dwgHead = ['Number', 'Stage', 'DT', 'Status', 'Last submission', ''];
-export function DrawingLine({ x, status, last, dtOptions, onDt, onWithdraw }) {
+export function DrawingLine({ x, cols = dwgCols(), status, last, dtOptions, onDt, onWithdraw }) {
   const [why, setWhy] = useState('');
   return (
-    <Row cols={dwgCols}>
-      <a href={x.url} target="_blank" rel="noreferrer" className="font-mono text-[13px] text-text no-underline hover:text-accent truncate">{x.title || 'No number'}</a>
+    <Row cols={cols}>
+      <a href={x.url} target="_blank" rel="noreferrer" className="font-mono text-[13px] text-text no-underline hover:text-accent whitespace-nowrap pr-2">{x.title || 'No number'}</a>
       <span className="font-mono text-[12px] text-text-2 truncate">{[x.stage && String(x.stage).split(' - ')[0], x.rev && `(${x.rev})`].filter(Boolean).join(' ') || '—'}</span>
       <select aria-label={`DT for ${x.title || 'drawing'}`} value={x.dtIds?.[0] || ''} onChange={e => onDt(e.target.value)} className={cx(sel, !x.dtIds?.[0] && 'text-muted')}>
         <option value="">DT…</option>{dtOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
