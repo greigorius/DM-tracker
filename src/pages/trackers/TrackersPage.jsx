@@ -9,10 +9,12 @@
 // (who it sits with, project, item, supplier, DT: picking one person groups by project, or by item
 // when a project is picked); All open / Blockers / Overdue; search. With All, each group holds a
 // table per kind. Summary table: the rows as shown, as an email-ready table to copy for anyone
-// (the DT summary emails are one click on from it on Team). Click an item to open its drill-down.
+// (the DT summary emails are one click on from it on Team). To-do review (with To-dos or All): to-dos
+// naming a drawing stage put on that stage's DT delivery, Miro → Sheet Wall (TodoReview.jsx).
+// Click an item to open its drill-down.
 import { useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Mail, Table2 } from 'lucide-react';
+import { Mail, Table2, CalendarCheck } from 'lucide-react';
 import { PageShell, Card, SkeletonRows, cx } from '../../components/ui/index.js';
 import { ToolbarSelect } from '../../components/ui/table.jsx';
 import { useSnapshots, useBootstrap } from '../../hooks/hub.js';
@@ -22,6 +24,7 @@ import { isOpenRfi, isOpenVc, londonToday } from '../../../hub-core/derive.js';
 import { PAUSE_TYPES } from '../brief/statusModel.js';
 import { EmailPreview } from '../team/EmailPreview.jsx';
 import { EmailTablePopup } from '../../components/EmailTablePopup.jsx';
+import { TodoReview, useTodoReview } from './TodoReview.jsx';
 import { LineTable, ActionLine, actionCols, actionHead, TodoLine, todoCols, todoHead, RfiLine, rfiCols, rfiHead, VcLine, vcCols, vcHead } from '../items/lines.jsx';
 
 const DBS = ['actions', 'todo', 'rfis', 'variations', 'tasks', 'projects', 'team', 'suppliers'];
@@ -53,6 +56,8 @@ export default function TrackersPage() {
   const [who, setWho] = useState('');
   const [groupBy, setGroupBy] = useStored('hub.trackers.group', 'who');
   const [summary, setSummary] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const review = useTodoReview(project);
   const [filter, setFilter] = useState('open');
   const [q, setQ] = useState('');
   const [email, setEmail] = useState(null);
@@ -188,8 +193,14 @@ export default function TrackersPage() {
       <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search" aria-label="Search"
         className="min-h-11 px-3 bg-ground border border-line-strong text-text text-[14px] outline-none focus:border-accent w-[200px]" />
       <span className="font-mono text-[12px] text-muted">{total} open</span>
+      {(type === 'all' || type === 'todos') && (
+        <button type="button" onClick={() => setReviewing(true)} title="To-dos naming a stage, put on its DT delivery; Miro → Sheet Wall"
+          className={cx('ml-auto min-h-11 px-3 inline-flex items-center gap-2 border bg-transparent hover:bg-surface-hi font-mono text-[12px] cursor-pointer', review.proposals.length ? 'border-accent text-accent' : 'border-line-strong text-text-2')}>
+          <CalendarCheck size={14} aria-hidden="true" /> To-do review{review.proposals.length ? ` · ${review.proposals.length}` : ''}
+        </button>
+      )}
       <button type="button" onClick={() => setSummary(true)} disabled={!total}
-        className="ml-auto min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] cursor-pointer disabled:opacity-40">
+        className={cx(type === 'all' || type === 'todos' ? '' : 'ml-auto', 'min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] cursor-pointer disabled:opacity-40')}>
         <Table2 size={14} aria-hidden="true" /> Summary table
       </button>
     </>}>
@@ -206,6 +217,7 @@ export default function TrackersPage() {
             <div className="px-4 pb-2">{table(g)}</div>
           </Card>
         ))}
+      {reviewing && <TodoReview project={project} onClose={() => setReviewing(false)} />}
       {summary && (
         <EmailTablePopup label="Summary table" rows={summaryRows} today={today} heading={heading} showParty={!who}
           email={company?.email} contactName={company?.contact}
