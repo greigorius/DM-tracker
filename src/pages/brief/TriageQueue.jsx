@@ -9,8 +9,9 @@
 //             action's own person or company, the item's DT when the ball is with the DT, and
 //             Greig Fensome when it's with the DM.
 //   ⛔        marks an action as blocking its item (Blocks Item); on or off before filing.
-//   Due       from the item's programme: a DT action is due on the DT delivery of the next issue,
-//             anyone else's 5 working days before it. Pick a date to override.
+//   Due       hub-core/due-rules.js: DT → the next issue's DT delivery; a DM drawing review → 3 days
+//             before that submission (or on it if nearer); other internal → 5 working days before the
+//             DT delivery; Supplier → 3 days (now if blocking); external → 7 days. Pick a date to override.
 //   ✓         turns green once everything the type needs is filled (a note needs only its item);
 //             one click files it. × drops a suggestion, or moves an existing record to Notion's trash.
 //   Tick boxes set the item or who on several lines at once, or file / delete them together.
@@ -21,7 +22,7 @@ import { useSnapshots, useBootstrap, useDecidePosition, useUpdateRecord, useTras
 import { programmeContext } from '../../../hub-core/programme/item-forecast.js';
 import { datesItemViews } from '../../../hub-core/programme/dates-view.js';
 import { nextDtDelivery } from '../../../hub-core/due-dates.js';
-import { addWD } from '../../../hub-core/workdays.js';
+import { suggestDue } from '../../../hub-core/due-rules.js';
 import { londonToday } from '../../../hub-core/derive.js';
 import { isOpenItem, fmtAction } from '../../../hub-core/team.js';
 import { DateIn, ctl } from './controls.jsx';
@@ -34,6 +35,7 @@ const ROLE_BIC = { DT: 'DT', Outsourced: 'DT', DM: 'DM', DC: 'Document Control',
 const PERSON_BICS = new Set(['DT', 'DM', 'Document Control']);
 const PARTIES = ['Project Team', 'Production', 'Site', 'Contractor', 'Consultant', 'Architect', 'Client'];
 const NEW = '__new';
+const EXTERNAL = new Set(['Project Team', 'Site', 'Architect', 'Client', 'Consultant', 'Contractor']);
 const SHOW = 40;
 const sel = cx(ctl, 'cursor-pointer min-w-0 w-full');
 
@@ -128,9 +130,8 @@ export function TriageQueue({ doc, project }) {
     if (due === undefined) {
       if (r.due && o.itemId === undefined && o.who === undefined) due = r.due;
       else {
-        const d = itemId ? delivery(itemId) : null;
-        if (d?.date) { due = bic === 'DT' ? d.date : addWD(d.date, -5); auto = `${bic === 'DT' ? '' : '5 working days before '}${d.stage}${d.track ? ` (${d.track})` : ''} DT delivery ${fmtDay(d.date)}`; }
-        else due = null;
+        const g = itemId || bic === 'Supplier' || EXTERNAL.has(bic) ? suggestDue({ bic, blocks: kind !== 'note' && (o.blocks ?? !!r.blocks), text: o.text ?? r.text, next: itemId ? delivery(itemId) : null, today }) : null;
+        if (g) { due = g.date; auto = g.why; } else due = null;
       }
     }
     const text = o.text ?? r.text;

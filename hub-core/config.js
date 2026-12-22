@@ -26,7 +26,8 @@ export const DB_KEYS = Object.keys(DATA_SOURCES);
 export const PROGRAMME_DS = DATA_SOURCES.programme;
 
 // Order matters for sync-now with a time budget: most-used first.
-export const SYNC_ORDER = ['tasks', 'actions', 'rfis', 'variations', 'submissions', 'projects', 'team', 'drawings', 'activity', 'meetings', 'finishes', 'clients', 'todo', 'programme', 'suppliers'];
+// suppliers early: it's small, and every Who / company list needs it
+export const SYNC_ORDER = ['tasks', 'actions', 'rfis', 'variations', 'submissions', 'projects', 'team', 'suppliers', 'drawings', 'activity', 'meetings', 'finishes', 'clients', 'todo', 'programme'];
 
 export const GAP_MS = 350;                 // gap between Notion queries
 export const BLOB_STORE = 'hub';
