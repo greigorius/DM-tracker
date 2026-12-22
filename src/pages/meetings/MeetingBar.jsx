@@ -93,7 +93,7 @@ export function MeetingBar({ projectId }) {
       onSuccess: ({ row }) => {
         setActive(row.id); setStarting(false);
         toast.show(`${row.title} started${prev ? ` · showing changes since ${fmt(prev)}` : ''}`);
-        nav(`/workspace/items?project=${proj}${prev ? `&since=${prev}` : ''}`);
+        nav(`/?project=${proj}`);
       },
       onError: e => toast.show(`Meeting not started: ${e.message}`, { tone: 'danger' }),
     });

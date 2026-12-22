@@ -93,7 +93,7 @@ export function AskBox() {
                 {t.status === 'done' && t.itemIds?.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {t.itemIds.map(id => (
-                      <Link key={id} to={`/workspace/items?item=${id}`} onClick={() => setOpen(false)}
+                      <Link key={id} to={`/?item=${id}`} onClick={() => setOpen(false)}
                         className="min-h-8 px-2 inline-flex items-center border border-line-strong text-[12px] text-text-2 no-underline hover:border-accent hover:text-text">
                         {names.get(id) || 'Open item'}
                       </Link>

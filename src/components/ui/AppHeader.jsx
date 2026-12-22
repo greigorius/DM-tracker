@@ -7,6 +7,7 @@ import { useToast } from './Toast.jsx';
 import { cx } from './primitives.jsx';
 import { HubNav } from './HubNav.jsx';
 import { AskBox } from './AskBox.jsx';
+import { QuickAddBar } from './QuickAddBar.jsx';
 
 export function timeAgo(iso, now = Date.now()) {
   if (!iso) return 'never';
@@ -91,6 +92,7 @@ export function AppHeader({ title, subtitle }) {
           </button>
         </div>
       </div>
+      <QuickAddBar />
       <HubNav />
     </header>
   );
