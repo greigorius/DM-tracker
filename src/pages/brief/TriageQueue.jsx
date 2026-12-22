@@ -1,20 +1,23 @@
 // Triage › Positions, phase one: get every loose note and action onto the system correctly, or bin it.
-// One line each:  [ ] Type  Ref  {description}  {item}  {who}  {due}  ✓  ×
+// One line each:  [ ] Type  Ref  {description}  {item}  {who}  {due}  ⛔  ✓  ×
 //   Rows      Claude's suggestions from the meeting notes, its "please check" points, and every open
 //             A&I note or action on no item (any project: the item you pick decides the project).
 //   Item      any open item on a live project, this project's first. Picking it is the filing.
-//   Who       a person from the Team DB (sets Ball in Court from their role, and Person) or a party
-//             (Project Team, Site, Architect…). Filled in where it can be: the action's own person,
-//             or the item's DT when the ball is with the DT.
+//   Who       a person from the Team DB (sets Ball in Court from their role, and Person), a supplier
+//             from the Suppliers DB (Ball in Court Supplier, and Company), or a party (Project Team,
+//             Site, Architect…). "Add new supplier…" makes one. Filled in where it can be: the
+//             action's own person or company, the item's DT when the ball is with the DT, and
+//             Greig Fensome when it's with the DM.
+//   ⛔        marks an action as blocking its item (Blocks Item); on or off before filing.
 //   Due       from the item's programme: a DT action is due on the DT delivery of the next issue,
 //             anyone else's 5 working days before it. Pick a date to override.
 //   ✓         turns green once everything the type needs is filled (a note needs only its item);
 //             one click files it. × drops a suggestion, or moves an existing record to Notion's trash.
 //   Tick boxes set the item or who on several lines at once, or file / delete them together.
 import { useMemo, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, X, OctagonAlert } from 'lucide-react';
 import { Card, useToast, cx } from '../../components/ui/index.js';
-import { useSnapshots, useBootstrap, useDecidePosition, useUpdateRecord, useTrashRecord } from '../../hooks/hub.js';
+import { useSnapshots, useBootstrap, useDecidePosition, useUpdateRecord, useTrashRecord, useCreateSupplier } from '../../hooks/hub.js';
 import { programmeContext } from '../../../hub-core/programme/item-forecast.js';
 import { datesItemViews } from '../../../hub-core/programme/dates-view.js';
 import { nextDtDelivery } from '../../../hub-core/due-dates.js';
@@ -24,17 +27,17 @@ import { isOpenItem, fmtAction } from '../../../hub-core/team.js';
 import { DateIn, ctl } from './controls.jsx';
 import { fmtDay } from './shared.jsx';
 
-const DBS = ['tasks', 'drawings', 'variations', 'rfis', 'projects', 'clients', 'team', 'submissions', 'programme', 'activity', 'actions'];
-const KINDS = ['action', 'blocker', 'note'];
-const KIND = { action: ['Action', 'text-info border-info/50'], blocker: ['Blocker', 'text-danger border-danger/50'], note: ['Note', 'text-muted border-line-strong'] };
+const DBS = ['tasks', 'drawings', 'variations', 'rfis', 'projects', 'clients', 'team', 'submissions', 'programme', 'activity', 'actions', 'suppliers'];
+const KIND = { action: ['Action', 'text-info border-info/50'], note: ['Note', 'text-muted border-line-strong'] };
 // who → Ball in Court. People carry their Team role; only DT / DM / DC keep the Person relation.
 const ROLE_BIC = { DT: 'DT', Outsourced: 'DT', DM: 'DM', DC: 'Document Control', Client: 'Client', Supplier: 'Supplier' };
 const PERSON_BICS = new Set(['DT', 'DM', 'Document Control']);
-const PARTIES = ['Project Team', 'Production', 'Site', 'Supplier', 'Contractor', 'Consultant', 'Architect', 'Client'];
+const PARTIES = ['Project Team', 'Production', 'Site', 'Contractor', 'Consultant', 'Architect', 'Client'];
+const NEW = '__new';
 const SHOW = 40;
 const sel = cx(ctl, 'cursor-pointer min-w-0 w-full');
 
-function kindOf(a) { return a.type === 'Note' ? 'note' : a.blocks ? 'blocker' : 'action'; }
+function kindOf(a) { return a.type === 'Note' ? 'note' : 'action'; }
 
 export function TriageQueue({ doc, project }) {
   const toast = useToast();
@@ -45,6 +48,7 @@ export function TriageQueue({ doc, project }) {
   const decide = useDecidePosition(project);
   const update = useUpdateRecord('actions');
   const trash = useTrashRecord('actions');
+  const addSupplier = useCreateSupplier();
   const [over, setOver] = useState({}); // row id → { kind, text, itemId, who, due }
   const [picked, setPicked] = useState(new Set());
   const [all, setAll] = useState(false);
@@ -53,7 +57,9 @@ export function TriageQueue({ doc, project }) {
   const tasks = useMemo(() => new Map(data.tasks.map(t => [t.id, t])), [data.tasks]);
   const team = useMemo(() => data.team.filter(p => !p.archived && p.title), [data.team]);
   const people = useMemo(() => new Map(team.map(p => [p.id, p])), [team]);
-  const dm = team.find(p => p.role === 'DM');
+  const dm = team.find(p => /greig\s+fensome/i.test(p.title)) || team.find(p => p.role === 'DM');
+  const suppliers = useMemo(() => data.suppliers.filter(c => !c.archived && c.title).sort((a, b) => a.title.localeCompare(b.title)), [data.suppliers]);
+  const supplierIds = useMemo(() => new Set(suppliers.map(c => c.id)), [suppliers]);
 
   // Open items on live projects, grouped by project, this one first
   const itemGroups = useMemo(() => {
@@ -76,13 +82,14 @@ export function TriageQueue({ doc, project }) {
     };
   }, [ctx, tasks, today]);
 
-  const whoFor = (bic, personId, itemId) => {
+  const whoFor = (bic, personId, itemId, companyId) => {
     if (personId && people.has(personId)) return `p:${personId}`;
+    if (companyId && supplierIds.has(companyId)) return `s:${companyId}`;
     if (bic === 'DT') { const dt = tasks.get(itemId)?.dtIds?.[0]; return dt && people.has(dt) ? `p:${dt}` : ''; } // no DT on the item: you pick
     if (bic === 'DM') return dm ? `p:${dm.id}` : 'b:DM';
     return bic ? `b:${bic}` : '';
   };
-  const bicOf = who => (who?.startsWith('p:') ? ROLE_BIC[people.get(who.slice(2))?.role] || 'DM' : who?.slice(2) || null);
+  const bicOf = who => (who?.startsWith('p:') ? ROLE_BIC[people.get(who.slice(2))?.role] || 'DM' : who?.startsWith('s:') ? 'Supplier' : who?.slice(2) || null);
 
   // Every line to triage, with its starting values
   const base = useMemo(() => {
@@ -91,7 +98,7 @@ export function TriageQueue({ doc, project }) {
     const filingIds = new Set((doc?.filing || []).map(f => f.actionId));
     for (const i of doc?.items || []) for (const s of i.suggestions || []) {
       if (decided[s.key]) continue;
-      rows.push({ id: `s:${s.key}`, key: s.key, src: 'doc', kind: s.kind, ref: 'new', text: s.text, itemId: i.itemId, bic: s.with || 'DM', personId: null, due: s.due || null });
+      rows.push({ id: `s:${s.key}`, key: s.key, src: 'doc', kind: s.kind === 'note' ? 'note' : 'action', blocks: s.kind === 'blocker', ref: 'new', text: s.text, itemId: i.itemId, bic: s.with || 'DM', personId: null, due: s.due || null });
     }
     for (const c of [...(doc?.checks || []), ...(doc?.unmatched || [])]) {
       if (decided[c.key]) continue;
@@ -101,11 +108,11 @@ export function TriageQueue({ doc, project }) {
     for (const f of doc?.filing || []) {
       const a = acts.get(f.actionId);
       if (decided[f.key] || !a || a.archived || a.itemIds?.length) continue;
-      rows.push({ id: `f:${f.key}`, key: f.key, src: 'doc', actionId: a.id, kind: kindOf(a), ref: fmtAction(a), text: a.title || '', itemId: f.itemId, bic: a.bic, personId: a.personIds?.[0], due: a.due || null, existing: true });
+      rows.push({ id: `f:${f.key}`, key: f.key, src: 'doc', actionId: a.id, kind: kindOf(a), blocks: !!a.blocks, ref: fmtAction(a), text: a.title || '', itemId: f.itemId, bic: a.bic, personId: a.personIds?.[0], companyId: a.companyIds?.[0], due: a.due || null, existing: true });
     }
     const loose = data.actions.filter(a => !a.archived && !a.done && !a.itemIds?.length && !filingIds.has(a.id) && !/^closed$/i.test(a.chaseStatus || ''))
       .sort((a, b) => (b.received || '').localeCompare(a.received || '') || (b.number || 0) - (a.number || 0));
-    for (const a of loose) rows.push({ id: `a:${a.id}`, src: 'act', actionId: a.id, kind: kindOf(a), ref: fmtAction(a), text: a.title || '', itemId: '', bic: a.bic, personId: a.personIds?.[0], due: a.due || null, existing: true, received: a.received });
+    for (const a of loose) rows.push({ id: `a:${a.id}`, src: 'act', actionId: a.id, kind: kindOf(a), blocks: !!a.blocks, ref: fmtAction(a), text: a.title || '', itemId: '', bic: a.bic, personId: a.personIds?.[0], companyId: a.companyIds?.[0], due: a.due || null, existing: true, received: a.received });
     return rows;
   }, [doc, decided, data.actions, snaps.isPending]);
 
@@ -114,7 +121,8 @@ export function TriageQueue({ doc, project }) {
     const o = over[r.id] || {};
     const kind = o.kind || r.kind;
     const itemId = o.itemId ?? r.itemId;
-    const who = o.who ?? whoFor(r.bic, r.personId, itemId);
+    const who = o.who ?? whoFor(r.bic, r.personId, itemId, r.companyId);
+    const blocks = kind !== 'note' && (o.blocks ?? !!r.blocks);
     const bic = bicOf(who);
     let due = o.due, auto = null;
     if (due === undefined) {
@@ -127,7 +135,7 @@ export function TriageQueue({ doc, project }) {
     }
     const text = o.text ?? r.text;
     const ready = !!text.trim() && !!itemId && (kind === 'note' || (!!who && !!due));
-    return { ...r, kind, itemId, who, bic, due, auto, text, ready };
+    return { ...r, kind, blocks, itemId, who, bic, due, auto, text, ready };
   };
   const lines = base.map(line);
   const set = (id, patch) => setOver(m => ({ ...m, [id]: { ...m[id], ...patch } }));
@@ -135,13 +143,14 @@ export function TriageQueue({ doc, project }) {
 
   const file = (l, quiet) => {
     const personId = l.who?.startsWith('p:') && PERSON_BICS.has(l.bic) ? l.who.slice(2) : null;
+    const companyId = l.who?.startsWith('s:') ? l.who.slice(2) : null;
     const done = () => { gone(l.id); if (!quiet) toast.show('Filed'); };
     const fail = e => toast.show(`Not filed: ${e.message}`, { tone: 'danger' });
     if (l.src === 'doc') {
-      decide.mutate({ key: l.key, decision: 'accept', edit: { kind: l.kind, text: l.text.trim(), itemId: l.itemId, ...(l.kind !== 'note' && { bic: l.bic, personId, due: l.due }) } }, { onSuccess: done, onError: fail });
+      decide.mutate({ key: l.key, decision: 'accept', edit: { kind: l.kind === 'note' ? 'note' : l.blocks ? 'blocker' : 'action', text: l.text.trim(), itemId: l.itemId, ...(l.kind !== 'note' && { bic: l.bic, personId, companyId, due: l.due }) } }, { onSuccess: done, onError: fail });
     } else {
-      const s = { title: l.text.trim(), itemIds: [l.itemId], type: l.kind === 'note' ? 'Note' : 'Action', blocks: l.kind === 'blocker' };
-      if (l.kind !== 'note') Object.assign(s, { bic: l.bic, dtId: personId, due: l.due });
+      const s = { title: l.text.trim(), itemIds: [l.itemId], type: l.kind === 'note' ? 'Note' : 'Action', blocks: l.blocks };
+      if (l.kind !== 'note') Object.assign(s, { bic: l.bic, dtId: personId, companyId, due: l.due });
       update.mutate({ id: l.actionId, set: s }, { onSuccess: done, onError: fail });
     }
   };
@@ -173,13 +182,24 @@ export function TriageQueue({ doc, project }) {
       {itemGroups.map(g => <optgroup key={g.pid} label={g.name}>{g.items.map(t => <option key={t.id} value={t.id}>{t.title}</option>)}</optgroup>)}
     </select>
   );
+  // "Add new supplier…": name it, it's made in the Suppliers DB and picked
+  const pickWho = apply => v => {
+    if (v !== NEW) return apply(v);
+    const name = window.prompt('New supplier name');
+    if (!name?.trim()) return;
+    addSupplier.mutate({ name: name.trim() }, {
+      onSuccess: ({ row, existed }) => { apply(`s:${row.id}`); toast.show(existed ? `${row.title} is already a supplier: picked it` : `Added ${row.title} to Suppliers`); },
+      onError: e => toast.show(`Not added: ${e.message}`, { tone: 'danger' }),
+    });
+  };
   const whoSel = (value, onChange, label = 'Who', disabled = false) => (
-    <select aria-label={label} value={value || ''} onChange={e => onChange(e.target.value)} disabled={disabled} className={cx(sel, !value && 'text-muted', disabled && 'opacity-40')}>
+    <select aria-label={label} value={value || ''} onChange={e => pickWho(onChange)(e.target.value)} disabled={disabled} className={cx(sel, !value && 'text-muted', disabled && 'opacity-40')}>
       <option value="">{disabled ? '—' : 'Who…'}</option>
       {['DT', 'DM', 'DC', 'Outsourced', 'Client', 'Supplier'].map(role => {
         const list = team.filter(p => p.role === role);
         return list.length ? <optgroup key={role} label={role === 'DC' ? 'Document Control' : role}>{list.map(p => <option key={p.id} value={`p:${p.id}`}>{p.title}</option>)}</optgroup> : null;
       })}
+      <optgroup label="Suppliers">{suppliers.map(c => <option key={c.id} value={`s:${c.id}`}>{c.title}</option>)}<option value={NEW}>+ Add new supplier…</option></optgroup>
       <optgroup label="Others">{PARTIES.map(b => <option key={b} value={`b:${b}`}>{b}</option>)}</optgroup>
     </select>
   );
@@ -187,7 +207,7 @@ export function TriageQueue({ doc, project }) {
   if (!lines.length) return null;
   const shown = all ? lines : lines.slice(0, SHOW);
   const allPicked = shown.length > 0 && shown.every(l => picked.has(l.id));
-  const cols = 'grid grid-cols-[2rem_4.75rem_4.5rem_minmax(12rem,1fr)_minmax(9rem,15rem)_minmax(8rem,11rem)_9.5rem_2.75rem_2.75rem] items-center gap-2';
+  const cols = 'grid grid-cols-[2rem_4.75rem_4.5rem_minmax(12rem,1fr)_minmax(9rem,15rem)_minmax(8rem,12rem)_9.5rem_2.75rem_2.75rem_2.75rem] items-center gap-2';
 
   return (
     <Card className="p-4 flex flex-col gap-2">
@@ -211,7 +231,7 @@ export function TriageQueue({ doc, project }) {
         <div className="min-w-[60rem]">
           <div className={cx(cols, 'font-mono text-[11px] text-muted pb-1 border-b border-line')}>
             <input type="checkbox" aria-label="Tick all shown" checked={allPicked} onChange={() => setPicked(allPicked ? new Set() : new Set(shown.map(l => l.id)))} className="w-4 h-4 justify-self-center cursor-pointer" />
-            <span>Type</span><span>Ref</span><span>Description</span><span>Item</span><span>Who</span><span>Due</span><span /><span />
+            <span>Type</span><span>Ref</span><span>Description</span><span>Item</span><span>Who</span><span>Due</span><span title="Blocks the item">Blocks</span><span /><span />
           </div>
           <ul className="m-0 p-0 list-none">
             {shown.map(l => {
@@ -220,7 +240,7 @@ export function TriageQueue({ doc, project }) {
               return (
                 <li key={l.id} className={cx(cols, 'py-1.5 border-b border-line last:border-b-0', picked.has(l.id) && 'bg-surface-hi')}>
                   <input type="checkbox" aria-label="Tick this line" checked={picked.has(l.id)} onChange={() => toggle(l.id)} className="w-4 h-4 justify-self-center cursor-pointer" />
-                  <button type="button" title="Change the type" onClick={() => set(l.id, { kind: KINDS[(KINDS.indexOf(l.kind) + 1) % KINDS.length] })}
+                  <button type="button" title="Change the type" onClick={() => set(l.id, { kind: note ? 'action' : 'note' })}
                     className={cx('min-h-9 px-1 border bg-transparent font-mono text-[11px] cursor-pointer', tone)}>{label}</button>
                   <span className={cx('font-mono text-[11px] truncate', l.existing ? 'text-text-2' : 'text-muted')} title={l.received ? `Received ${fmtDay(l.received)}` : undefined}>{l.ref}</span>
                   <input aria-label="Description" value={l.text} title={l.text} onChange={e => set(l.id, { text: e.target.value })} className={cx(ctl, 'min-w-0 w-full', !l.text.trim() && 'border-danger')} />
@@ -231,6 +251,9 @@ export function TriageQueue({ doc, project }) {
                       <DateIn label="Due" value={l.due || ''} onChange={v => set(l.id, { due: v || undefined })} className={cx(ctl, 'w-full', l.auto && 'text-text-2', !l.due && l.itemId && 'border-accent')} />
                     </span>
                   )}
+                  <button type="button" disabled={note} aria-pressed={l.blocks} onClick={() => set(l.id, { blocks: !l.blocks })}
+                    title={note ? 'Notes don\'t block' : l.blocks ? 'Blocks the item: click to turn off' : 'Click if this blocks the item'} aria-label="Blocks the item"
+                    className={cx('min-h-11 min-w-11 inline-flex items-center justify-center border cursor-pointer disabled:opacity-25 disabled:cursor-default', l.blocks ? 'border-danger bg-danger/15 text-danger' : 'border-line-strong bg-transparent text-muted hover:text-text-2')}><OctagonAlert size={16} /></button>
                   <button type="button" disabled={!l.ready} onClick={() => file(l)}
                     title={l.ready ? 'File it' : note ? 'Pick an item' : 'Fill in item, who and due'} aria-label="File it"
                     className={cx('min-h-11 min-w-11 inline-flex items-center justify-center border cursor-pointer', l.ready ? 'border-ok bg-ok text-ground hover:opacity-90' : 'border-line-strong bg-transparent text-muted opacity-50 cursor-not-allowed')}><Check size={16} /></button>
