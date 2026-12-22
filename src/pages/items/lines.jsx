@@ -15,7 +15,7 @@ import { Badge, cx, useToast } from '../../components/ui/index.js';
 import { useUpdateRecord, useActionToTask, useTaskToAction, useCreateSupplier, useSnapshots } from '../../hooks/hub.js';
 import { DateIn, ctl } from '../brief/controls.jsx';
 import { fmtDay } from '../brief/shared.jsx';
-import { TODO_STATUSES, fmtAction, isOpenItem } from '../../../hub-core/team.js';
+import { TODO_STATUSES, fmtAction, isFileableItem } from '../../../hub-core/team.js';
 
 export const ROLE_BIC = { DT: 'DT', Outsourced: 'DT', DM: 'DM', DC: 'Document Control', Client: 'Client', Supplier: 'Supplier' };
 const PERSON_BICS = new Set(['DT', 'DM', 'Document Control']);
@@ -104,7 +104,7 @@ function ChangeItem({ current, onMove }) {
   const { data: s } = useSnapshots(['tasks', 'projects']);
   const cur = s.tasks.find(t => t.id === current);
   const groups = s.projects.filter(p => !p.archived && /^in progress$/i.test(p.status || ''))
-    .map(p => ({ id: p.id, name: p.title, items: s.tasks.filter(t => t.projectId === p.id && isOpenItem(t)).sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true })) }))
+    .map(p => ({ id: p.id, name: p.title, items: s.tasks.filter(t => t.projectId === p.id && isFileableItem(t)).sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true })) }))
     .filter(g => g.items.length).sort((a, b) => (b.id === cur?.projectId) - (a.id === cur?.projectId) || a.name.localeCompare(b.name));
   if (!open) return <MenuBtn data-keep onClick={() => setOpen(true)}>Change item…</MenuBtn>;
   return (

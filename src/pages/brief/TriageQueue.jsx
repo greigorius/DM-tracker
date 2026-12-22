@@ -24,7 +24,7 @@ import { datesItemViews } from '../../../hub-core/programme/dates-view.js';
 import { nextDtDelivery } from '../../../hub-core/due-dates.js';
 import { suggestDue } from '../../../hub-core/due-rules.js';
 import { londonToday } from '../../../hub-core/derive.js';
-import { isOpenItem, fmtAction } from '../../../hub-core/team.js';
+import { isFileableItem, fmtAction } from '../../../hub-core/team.js';
 import { DateIn, ctl } from './controls.jsx';
 import { fmtDay } from './shared.jsx';
 
@@ -68,7 +68,7 @@ export function TriageQueue({ doc, project }) {
     const live = data.projects.filter(p => !p.archived && /^in progress$/i.test(p.status || ''));
     const name = new Map(live.map(p => [p.id, p.title]));
     const by = new Map();
-    for (const t of data.tasks) if (name.has(t.projectId) && isOpenItem(t)) (by.get(t.projectId) || by.set(t.projectId, []).get(t.projectId)).push(t);
+    for (const t of data.tasks) if (name.has(t.projectId) && isFileableItem(t)) (by.get(t.projectId) || by.set(t.projectId, []).get(t.projectId)).push(t);
     return [...by].map(([pid, list]) => ({ pid, name: name.get(pid), items: list.sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true })) }))
       .sort((a, b) => (b.pid === project) - (a.pid === project) || a.name.localeCompare(b.name));
   }, [data.projects, data.tasks, project]);
