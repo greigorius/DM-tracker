@@ -349,18 +349,26 @@ export async function decide(body, { write } = {}) {
   }
   if (decision === 'accept') {
     const w = write || await import('./write.js');
-    if (sugg) {
-      const s = { ...sugg, ...(edit || {}) };
+    // The triage line as you left it: type, text, item (any project), who (Ball in Court + person), due
+    const e = edit || {};
+    if (sugg || other) {
+      const base = sugg || { kind: 'note', text: other.text, itemId: other.itemId, meetingId: other.meetingId };
+      const kind = e.kind || base.kind;
+      const itemId = e.itemId || base.itemId;
+      if (!itemId) throw fail('Pick an item first', 400);
+      const bic = e.bic || (BICS.includes(e.with || base.with) ? (e.with || base.with) : 'DM');
       result = await w.createAction({
-        itemId: s.itemId, type: s.kind === 'note' ? 'Note' : 'Action', text: s.text,
-        ...(s.kind !== 'note' && { bic: BICS.includes(s.with) ? s.with : 'DM', due: s.due || undefined, blocks: s.kind === 'blocker' }),
-        meetingId: s.meetingId || undefined,
+        itemId, type: kind === 'note' ? 'Note' : 'Action', text: e.text || base.text,
+        ...(kind !== 'note' && { bic, personId: e.personId || undefined, companyId: e.companyId || undefined, due: e.due || base.due || undefined, blocks: kind === 'blocker' }),
+        meetingId: base.meetingId || undefined,
       });
-      if (s.meetingId) await tagMeeting(w, s.meetingId, projectId, s.itemId);
+      if (base.meetingId) await tagMeeting(w, base.meetingId, projectId, itemId);
     } else if (file) {
-      // you can pick a different item than Claude's guess
-      const to = edit?.itemId && doc.items?.find(i => same(i.itemId, edit.itemId)) ? edit.itemId : file.itemId;
-      result = await w.updateRecord('actions', file.actionId, { set: { itemIds: [to] } });
+      const set = { itemIds: [e.itemId || file.itemId] };
+      if (e.text) set.title = e.text;
+      if (e.kind) { set.type = e.kind === 'note' ? 'Note' : 'Action'; set.blocks = e.kind === 'blocker'; }
+      if (e.kind !== 'note') { if (e.bic) set.bic = e.bic; if ('personId' in e) set.dtId = e.personId || null; if (e.due) set.due = e.due; }
+      result = await w.updateRecord('actions', file.actionId, { set });
     }
   }
   const fresh = (await store.getJSON(KEY(projectId))) || doc;

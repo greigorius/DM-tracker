@@ -148,7 +148,7 @@ test('ticking: a note goes to A&I on the item, the meeting is filed; filing link
   // an action with an edited "with" and due
   const act = doc.items[0].suggestions[1];
   await P.decide({ projectId: PID, key: act.key, decision: 'accept', edit: { with: 'DT', due: '2026-12-23' } }, { write });
-  assert.deepEqual(calls[3][1], { itemId: I20, type: 'Action', text: 'Re-issue with new posts', bic: 'DT', due: '2026-12-23', blocks: false, meetingId: M1 });
+  assert.deepEqual(calls[3][1], { itemId: I20, type: 'Action', text: 'Re-issue with new posts', bic: 'DT', personId: undefined, companyId: undefined, due: '2026-12-23', blocks: false, meetingId: M1 });
 });
 
 test('a second run keeps what was ticked, and reads only newer meetings', async () => {
@@ -218,4 +218,19 @@ test('a suggestion on the wrong item moves to the right one, edits kept, still t
   const calls = []; const write = { createAction: async b => { calls.push(b); return {}; }, updateRecord: async () => ({}) };
   await P.decide({ projectId: PID, key: s.key, decision: 'accept' }, { write });
   assert.equal(calls[0].itemId, to.itemId); assert.equal(calls[0].text, 'Fixed wording');
+});
+
+test('a triage line files with item, type, text, who and due as set', async () => {
+  const doc = await P.getPositions(PID);
+  const open = doc.items.flatMap(i => i.suggestions || []);
+  const calls = [], sets = [];
+  const write = { createAction: async b => { calls.push(b); return {}; }, updateRecord: async (_t, id, b) => { sets.push(b.set); return {}; } };
+  await P.decide({ projectId: PID, key: open[0].key, decision: 'accept', edit: { kind: 'blocker', text: 'Typed', itemId: I51, bic: 'DT', personId: 'dt-1', due: '2027-01-15' } }, { write });
+  assert.deepEqual([calls[0].itemId, calls[0].type, calls[0].text, calls[0].bic, calls[0].personId, calls[0].due, calls[0].blocks], [I51, 'Action', 'Typed', 'DT', 'dt-1', '2027-01-15', true]);
+  const chk = [...doc.unmatched, ...doc.checks].find(c => !c.itemId);
+  if (chk) {
+    await assert.rejects(P.decide({ projectId: PID, key: chk.key, decision: 'accept', edit: { kind: 'note' } }, { write }), /Pick an item/);
+    await P.decide({ projectId: PID, key: chk.key, decision: 'accept', edit: { kind: 'note', itemId: I20 } }, { write });
+    assert.equal(calls.at(-1).type, 'Note'); assert.equal(calls.at(-1).itemId, I20);
+  }
 });
