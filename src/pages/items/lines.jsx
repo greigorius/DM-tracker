@@ -12,10 +12,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, MoreHorizontal, OctagonAlert } from 'lucide-react';
 import { Badge, cx, useToast } from '../../components/ui/index.js';
-import { useUpdateRecord, useActionToTask, useTaskToAction, useCreateSupplier } from '../../hooks/hub.js';
+import { useUpdateRecord, useActionToTask, useTaskToAction, useCreateSupplier, useSnapshots } from '../../hooks/hub.js';
 import { DateIn, ctl } from '../brief/controls.jsx';
 import { fmtDay } from '../brief/shared.jsx';
-import { TODO_STATUSES, fmtAction } from '../../../hub-core/team.js';
+import { TODO_STATUSES, fmtAction, isOpenItem } from '../../../hub-core/team.js';
 
 export const ROLE_BIC = { DT: 'DT', Outsourced: 'DT', DM: 'DM', DC: 'Document Control', Client: 'Client', Supplier: 'Supplier' };
 const PERSON_BICS = new Set(['DT', 'DM', 'Document Control']);
@@ -91,8 +91,27 @@ function More({ label, children }) {
     <span ref={ref} className="justify-self-end">
       <button type="button" aria-label={label} title={label} aria-expanded={!!pos} onClick={toggle} onKeyDown={e => e.key === 'Escape' && setPos(null)}
         className="min-h-11 min-w-11 inline-flex items-center justify-center border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi cursor-pointer"><MoreHorizontal size={16} /></button>
-      {pos && <div role="menu" style={{ position: 'fixed', ...pos }} className="z-50 w-[290px] p-2 bg-surface border border-line-strong shadow-lg flex flex-col gap-1.5 text-[13px]">{children}</div>}
+      {pos && <div role="menu" style={{ position: 'fixed', ...pos }}
+        onChange={e => { if (e.target.tagName === 'SELECT' && e.target.dataset.close != null) setPos(null); }}
+        onClick={e => { const b = e.target.closest('button, a'); if (b && b.dataset.keep == null) setPos(null); }}
+        className="z-50 w-[290px] p-2 bg-surface border border-line-strong shadow-lg flex flex-col gap-1.5 text-[13px]">{children}</div>}
     </span>
+  );
+}
+// "Change item" in a row's menu: pick another open item (live projects, this one first) to move it to
+function ChangeItem({ current, onMove }) {
+  const [open, setOpen] = useState(false);
+  const { data: s } = useSnapshots(['tasks', 'projects']);
+  const cur = s.tasks.find(t => t.id === current);
+  const groups = s.projects.filter(p => !p.archived && /^in progress$/i.test(p.status || ''))
+    .map(p => ({ id: p.id, name: p.title, items: s.tasks.filter(t => t.projectId === p.id && isOpenItem(t)).sort((a, b) => (a.title || '').localeCompare(b.title || '', undefined, { numeric: true })) }))
+    .filter(g => g.items.length).sort((a, b) => (b.id === cur?.projectId) - (a.id === cur?.projectId) || a.name.localeCompare(b.name));
+  if (!open) return <MenuBtn data-keep onClick={() => setOpen(true)}>Change item…</MenuBtn>;
+  return (
+    <select autoFocus data-close aria-label="Move to item" value="" onChange={e => e.target.value && onMove(e.target.value, s.tasks.find(t => t.id === e.target.value)?.title)} className={cx(ctl, 'cursor-pointer w-full')}>
+      <option value="">{cur ? `Now on ${cur.title}: move to…` : 'Move to item…'}</option>
+      {groups.map(g => <optgroup key={g.id} label={g.name}>{g.items.filter(t => t.id !== current).map(t => <option key={t.id} value={t.id}>{t.title}</option>)}</optgroup>)}
+    </select>
   );
 }
 const MenuBtn = ({ children, ...p }) => <button type="button" className="min-h-11 px-3 text-left border border-line-strong bg-transparent text-text-2 hover:bg-surface-hi font-mono text-[12px] cursor-pointer inline-flex items-center gap-1.5" {...p}>{children}</button>;
@@ -171,6 +190,7 @@ export function ActionLine({ a, itemId, item, projectName, showItem, team, suppl
         onChange={e => save(a.id, e.target.checked ? { done: true } : { done: false, ...(a.chaseStatus === 'Not Required' && { chaseStatus: 'Open' }) }, e.target.checked ? `${fmtAction(a) || 'Action'} closed` : 'Reopened')}
         className="w-4 h-4 justify-self-center cursor-pointer" />
       <More label="More">
+        <ChangeItem current={onItem} onMove={(id, name) => save(a.id, { itemIds: [id] }, `${note ? 'Note' : fmtAction(a) || 'Action'} moved to ${name}`)} />
         {!note && !a.done && <MenuBtn onClick={() => save(a.id, { chaseStatus: 'Not Required', done: true }, 'Not required · closed')}>Not required</MenuBtn>}
         {!a.done && !a.taskIds?.length && onItem && <MenuBtn onClick={move} disabled={toTask.isPending}><ArrowRight size={13} aria-hidden="true" /> Make it a DT to-do</MenuBtn>}
         {a.taskIds?.length > 0 && <Badge tone="ok">In To-dos</Badge>}
@@ -216,6 +236,7 @@ export function TodoLine({ t, item, projectName, showItem, people, actions, look
       <DateIn label="End" value={t.end} onChange={v => save(t.id, { end: v || null })} className={cx(ctl, 'w-full', late && 'border-danger text-danger')} />
       <input type="number" min="0" step="0.5" aria-label="Estimated hours" defaultValue={t.hours ?? ''} onBlur={e => { if (String(e.target.value) !== String(t.hours ?? '')) save(t.id, { hours: e.target.value }); }} className={cx(ctl, 'w-full')} />
       <More label="More">
+        <ChangeItem current={t.itemIds?.[0]} onMove={(id, name) => save(t.id, { itemIds: [id] }, `${t.number != null ? `TD-${String(t.number).padStart(3, '0')}` : 'To-do'} moved to ${name}`)} />
         {!t.done && <>
           <span className="flex items-center gap-2 font-mono text-[12px] text-text-2">Chase sits with
             <select aria-label="Chase action sits with" value={bic} onChange={e => setBic(e.target.value)} className={cx(ctl, 'cursor-pointer flex-1')}>{(lookups.actionBic || ['DT', 'DM']).map(b => <option key={b} value={b}>{b}</option>)}</select>
