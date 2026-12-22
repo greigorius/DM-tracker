@@ -2,17 +2,20 @@
 // and to-do that is missing something it needs to be filed, newest first.
 // Missing fields are shown in red; filling the last one files the record. Each row is
 // linked to an item or filed to its project's Design Coordination item, and
-// leaves the list. Target: empty. At /triage/inbox (Triage › To file); the old tabbed lists live at /triage/lists.
+// leaves the list. Target: empty. Shown on Inbox › Triage under the one-line queue.
+// A row you complete here stays until you act on it: its tick turns green (Done: closes it) and its
+// file icon turns amber (File: it's complete, take it off the list). File all / Complete all at the
+// top do that for every complete row.
 import { useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, CheckCircle2, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Trash2, Check as Tick, FileCheck2 } from 'lucide-react';
 import { Card, Badge, SkeletonRows, cx, useToast } from '../../components/ui/index.js';
 import { SearchBox } from '../../components/ui/table.jsx';
 import { useBootstrap, useSnapshots, useUpdateRecord, useTrashRecord, useCreateCoordinationItem } from '../../hooks/hub.js';
 import { Sel, DateIn, Mini, Check } from '../brief/controls.jsx';
 import { fmtDay, useStored } from '../brief/shared.jsx';
 import { coordIndex } from './coordination.js';
-import { inboxRecords, filedToday, INBOX_DBS, FIELD_LABEL } from './inbox.js';
+import { openRecords, filedToday, INBOX_DBS, FIELD_LABEL } from './inbox.js';
 import { Responsible } from '../actions/Responsible.jsx';
 import { bicSet } from '../actions/party.js';
 import { fmtAction } from '../../../hub-core/team.js';
@@ -37,7 +40,10 @@ function InlineText({ value, onSave }) {
   );
 }
 
-function InboxRow({ rec, d, coord, projectOptions, lookups, people, suppliers, selected, onSelect }) {
+// What "Done" writes for each kind (variations are decided in their own flow, so no Done)
+export const DONE_SET = { actions: () => ({ done: true }), todo: () => ({ status: 'Done' }), rfis: () => ({ status: 'Closed' }) };
+
+function InboxRow({ rec, d, coord, projectOptions, lookups, people, suppliers, selected, onSelect, onFile, onDone }) {
   const { db, kind, row } = rec;
   const update = useUpdateRecord(db);
   const createCoord = useCreateCoordinationItem();
@@ -92,7 +98,7 @@ function InboxRow({ rec, d, coord, projectOptions, lookups, people, suppliers, s
         <span className="font-mono text-[12px] text-muted">{meta}</span>
       </span>
       <span className="flex flex-wrap items-center gap-1.5 pl-7 font-mono text-[11px]">
-        <span className="text-danger">Needs {rec.missing.map(k => FIELD_LABEL[k]).join(' · ')}</span>
+        {rec.missing.length ? <span className="text-danger">Needs {rec.missing.map(k => FIELD_LABEL[k]).join(' · ')}</span> : <span className="text-ok">Complete: file it, or tick it done</span>}
         {!rec.missing.includes('item') && <Badge tone="info">{d.items_.get(row.itemIds?.[0])?.title || 'item'}</Badge>}
       </span>
       <span className="flex items-start gap-2">
@@ -130,12 +136,18 @@ function InboxRow({ rec, d, coord, projectOptions, lookups, people, suppliers, s
         </>}
         </span>
         <span className="shrink-0 flex items-center gap-2">
+          {(() => { const ok = !rec.missing.length; const canDone = !!DONE_SET[db]; return <>
+          {canDone && <button type="button" disabled={!ok} onClick={onDone} aria-label="Done" title={ok ? (kind === 'Note' ? 'Done: archive the note' : `Done: close the ${kind.toLowerCase()}`) : 'Fill in what it needs first'}
+            className={cx('shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center border', ok ? 'border-ok bg-ok text-ground cursor-pointer hover:opacity-90' : 'border-line-strong bg-transparent text-muted opacity-50 cursor-not-allowed')}><Tick size={16} /></button>}
+          <button type="button" disabled={!ok} onClick={onFile} aria-label="File" title={ok ? 'File: complete, take it off the list' : 'Fill in what it needs first'}
+            className={cx('shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center border', ok ? 'border-accent bg-accent/15 text-accent cursor-pointer hover:bg-accent/25' : 'border-line-strong bg-transparent text-muted opacity-50 cursor-not-allowed')}><FileCheck2 size={16} /></button>
+        </>; })()}
           {confirm ? <>
             <span className="text-[13px] text-danger">Delete this {kind.toLowerCase()}?</span>
             <Mini onClick={() => { setConfirm(false); remove(); }}>Delete</Mini>
             <Mini onClick={() => setConfirm(false)}>Cancel</Mini>
           </> : (
-            <button type="button" onClick={() => setConfirm(true)} aria-label={`Delete ${kind}`} title="Delete (Notion Trash, 30 days)"
+        <button type="button" onClick={() => setConfirm(true)} aria-label={`Delete ${kind}`} title="Delete (Notion Trash, 30 days)"
               className="min-h-11 min-w-11 inline-flex items-center justify-center bg-transparent border border-line-strong text-muted hover:text-danger hover:border-danger cursor-pointer">
               <Trash2 size={15} aria-hidden="true" />
             </button>
@@ -237,7 +249,21 @@ export default function InboxPage({ withoutLoose = false }) {
   const [sel, setSel] = useState(() => new Set());
   const coord = useMemo(() => coordIndex(d.all.tasks), [d.all.tasks]);
   // Inbox › Triage lists open notes/actions on no item in its one-line queue: here, the rest
-  const all = useMemo(() => inboxRecords(snaps).filter(r => !(withoutLoose && r.db === 'actions' && !(r.row.itemIds || []).length)), [snaps, withoutLoose]);
+  // Rows seen missing something stay, once complete, until you file or complete them (this visit)
+  // Rows seen missing something stay once complete, until you file or complete them (this visit)
+  const [held, setHeld] = useState(() => new Set());
+  const [gone, setGone] = useState(() => new Set());
+  const recs = useMemo(() => openRecords(snaps).filter(r => !(withoutLoose && r.db === 'actions' && !(r.row.itemIds || []).length)), [snaps, withoutLoose]);
+  const fresh = recs.filter(r => r.missing.length && !held.has(r.row.id));
+  if (fresh.length) setHeld(new Set([...held, ...fresh.map(r => r.row.id)]));
+  const all = useMemo(() => recs.filter(r => !gone.has(r.row.id) && (r.missing.length || held.has(r.row.id))), [recs, held, gone]);
+  const doneUpdate = { actions: useUpdateRecord('actions'), todo: useUpdateRecord('todo'), rfis: useUpdateRecord('rfis') };
+  const toastTop = useToast();
+  const fileRec = r => setGone(g => new Set(g).add(r.row.id));
+  const doneRec = (r, quiet) => doneUpdate[r.db].mutate({ id: r.row.id, set: DONE_SET[r.db]() }, {
+    onSuccess: () => { fileRec(r); if (!quiet) toastTop.show(`${r.kind} ${r.kind === 'Note' ? 'archived' : 'closed'}`); },
+    onError: e => toastTop.show(`Not closed: ${e.message}`, { tone: 'danger' }),
+  });
   const filed = useMemo(() => filedToday(snaps, d.today), [snaps, d.today]);
   const projectOptions = useMemo(() => d.all.projects.filter(p => !p.archived && /^in progress$/i.test(p.status || ''))
     .map(p => ({ value: p.id, label: p.title || 'Untitled' })).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })), [d.all.projects]);
@@ -253,6 +279,13 @@ export default function InboxPage({ withoutLoose = false }) {
   const counts = Object.fromEntries(KINDS.map(k => [k, all.filter(r => r.kind === k).length]));
   const rows = all.filter(r => (!kind || r.kind === kind) && (!needle || [labelOf(r), r.row.source, r.row.from].filter(Boolean).join(' ').toLowerCase().includes(needle)));
   const chosen = rows.filter(r => sel.has(r.row.id));
+  const complete = rows.filter(r => !r.missing.length);
+  const doable = complete.filter(r => DONE_SET[r.db]);
+  const fileAll = () => { setGone(g => new Set([...g, ...complete.map(r => r.row.id)])); toastTop.show(`Filed ${complete.length}`); };
+  const doneAll = () => {
+    if (!window.confirm(`Close ${doable.length} complete record${doable.length === 1 ? '' : 's'} (actions done, notes archived, to-dos done, RFIs closed)?`)) return;
+    doable.forEach(r => doneRec(r, true)); toastTop.show(`Closed ${doable.length}`);
+  };
   const pick = (id, on) => setSel(s => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
 
   return (
@@ -265,6 +298,10 @@ export default function InboxPage({ withoutLoose = false }) {
           </button>
         ))}
         <span className="ml-auto flex items-center gap-2">
+          <button type="button" onClick={fileAll} disabled={!complete.length} title="File every complete row (amber file icons)"
+            className="min-h-11 px-3 inline-flex items-center gap-1.5 border border-accent text-accent bg-transparent font-mono text-[12px] cursor-pointer disabled:opacity-40 disabled:border-line-strong disabled:text-muted"><FileCheck2 size={14} aria-hidden="true" /> File all {complete.length || ''}</button>
+          <button type="button" onClick={doneAll} disabled={!doable.length} title="Close every complete row (green ticks)"
+            className="min-h-11 px-3 inline-flex items-center gap-1.5 border border-ok text-ok bg-transparent font-mono text-[12px] cursor-pointer disabled:opacity-40 disabled:border-line-strong disabled:text-muted"><Tick size={14} aria-hidden="true" /> Complete all {doable.length || ''}</button>
           <SearchBox value={q} onChange={setQ} />
         </span>
       </div>
@@ -286,7 +323,7 @@ export default function InboxPage({ withoutLoose = false }) {
             <li className="px-4 py-1 flex items-center gap-3 border-b border-line">
               <Check label={`Select all ${rows.length}`} checked={chosen.length === rows.length} onChange={v => setSel(v ? new Set(rows.map(r => r.row.id)) : new Set())} />
             </li>
-            {rows.map(r => <InboxRow key={r.row.id} rec={r} d={d} coord={coord} projectOptions={projectOptions} lookups={lookups} people={people} suppliers={suppliers} selected={sel.has(r.row.id)} onSelect={on => pick(r.row.id, on)} />)}
+            {rows.map(r => <InboxRow key={r.row.id} rec={r} d={d} coord={coord} projectOptions={projectOptions} lookups={lookups} people={people} suppliers={suppliers} selected={sel.has(r.row.id)} onSelect={on => pick(r.row.id, on)} onFile={() => fileRec(r)} onDone={() => doneRec(r)} />)}
           </ul>
         )}
       </Card>
@@ -302,7 +339,7 @@ export default function InboxPage({ withoutLoose = false }) {
         </Card>
       )}
       <p className="m-0 font-mono text-[12px] text-muted max-w-[100ch]">
-        Every open record still missing something it needs (shown in red). Fill the last gap and it moves to Filed today. For a missing item, pick the project, then the item or File as coordination.
+        Every open record still missing something it needs (shown in red). Fill the last gap and its tick turns green and its file icon amber: File takes it off the list, Done closes it. For a missing item, pick the project, then the item or File as coordination.
       </p>
     </div>
   );

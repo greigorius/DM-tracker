@@ -45,6 +45,12 @@ function open(snaps) {
   return out;
 }
 
+/** Every open record with `missing` (empty when complete), newest first. */
+export function openRecords(snaps) {
+  return open(snaps).map(r => ({ ...r, missing: missingOf(r.db, r.kind, r.row) }))
+    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+}
+
 /** Records still missing something, newest first, each with `missing`. */
 export function inboxRecords(snaps) {
   return open(snaps).map(r => ({ ...r, missing: missingOf(r.db, r.kind, r.row) })).filter(r => r.missing.length)
