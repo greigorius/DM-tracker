@@ -44,7 +44,8 @@ export function ItemThread({ item, d, children, showTitle = true }) {
   const [limit, setLimit] = useState(PAGE);
   const all = useMemo(() => itemThread(item.id, d.all, d.personName), [item.id, d.all, d.personName]);
   const entries = filterThread(all, group);
-  const shown = entries.slice(-limit);
+  // Newest first: the latest `limit` entries, most recent at the top
+  const shown = entries.slice(-limit).reverse();
   const hidden = entries.length - shown.length;
   const counts = useMemo(() => Object.fromEntries(THREAD_GROUPS.map(g => [g.id, filterThread(all, g.id).length])), [all]);
 
@@ -71,12 +72,6 @@ export function ItemThread({ item, d, children, showTitle = true }) {
         </span>
       </h3>
 
-      {hidden > 0 && (
-        <button type="button" onClick={() => setLimit(l => l + PAGE)}
-          className="self-start bg-transparent border-0 p-0 font-mono text-[12px] text-muted cursor-pointer hover:text-text-2">
-          Show {Math.min(PAGE, hidden)} earlier · {hidden} more
-        </button>
-      )}
 
       {shown.length ? (
         <ol className="m-0 p-0 list-none flex flex-col gap-3">
@@ -88,6 +83,13 @@ export function ItemThread({ item, d, children, showTitle = true }) {
           ))}
         </ol>
       ) : <span className="text-[13px] text-muted">{group === 'all' ? 'Nothing logged on this item yet.' : 'Nothing of this kind yet.'}</span>}
+
+      {hidden > 0 && (
+        <button type="button" onClick={() => setLimit(l => l + PAGE)}
+          className="self-start bg-transparent border-0 p-0 font-mono text-[12px] text-muted cursor-pointer hover:text-text-2">
+          Show {Math.min(PAGE, hidden)} older · {hidden} more
+        </button>
+      )}
 
       {children}
     </section>

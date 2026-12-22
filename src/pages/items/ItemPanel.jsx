@@ -375,7 +375,7 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
 
       {peek && (
         <SidePeek title={PEEKS.find(p => p.id === peek).title} count={cards[peek].count} subtitle={item.title || 'Untitled'} onClose={closePeek} wide={peek !== 'thread'}>
-          {peek === 'thread' && <ItemThread item={item} d={d} showTitle={false} />}
+          {peek === 'thread' && <><QuickAdd itemId={item.id} /><ItemThread item={item} d={d} showTitle={false} /></>}
 
           {peek === 'actions' && (
             <>
@@ -399,7 +399,7 @@ export function ItemPanel({ item, d, prog, todos, lookups, bicCtx, isCoord, onCl
           {peek === 'rfis' && <ItemPosition itemId={item.id} d={d} lookups={lookups} parts={['rfis', 'vcs']} />}
           {peek === 'drawings' && <ItemPosition itemId={item.id} d={d} lookups={lookups} parts={['drawings']} />}
 
-          {(peek === 'actions' || peek === 'thread') && <QuickAdd itemId={item.id} />}
+          {peek === 'actions' && <QuickAdd itemId={item.id} />}
         </SidePeek>
       )}
     </section>
