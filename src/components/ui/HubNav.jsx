@@ -7,23 +7,28 @@ import { inboxRecords, INBOX_DBS } from '../../pages/items/inbox.js';
 import { preloadRoute } from '../../routes.jsx';
 import { cx } from './primitives.jsx';
 
-// Top level (workspace spec §2): log (Cockpit), triage (positions, filing), read (Brief),
-// work (Workspace), chase (Actions), dates (Programme), registers and reports. Sections with `tabs` show them as a second row.
+// Header tabs (Hub simplification, Dec 2026): six sections, with the item page on Workspace › Items
+// at the centre and the Ask box in the header doing most of the finding. Folded in:
+//   Cockpit (quick capture, just logged) → Home › Capture
+//   Brief (my day, latest movements)     → Triage › My day
+//   Actions tracker                      → Registers › Actions
+// Old URLs still work. Sections with `tabs` show them as a second row.
 export const NAV = [
-  { to: '/', label: 'Home', end: true },
-  { to: '/cockpit', label: 'Cockpit', match: ['/cockpit'] },
   {
-    to: '/triage', label: 'Triage', match: ['/triage'],
-    tabs: [{ to: '/triage', label: 'Positions', end: true }, { to: '/triage/inbox', label: 'To file' }, { to: '/triage/lists', label: 'Old lists' }],
+    to: '/', label: 'Home', end: true, match: ['/cockpit'],
+    tabs: [{ to: '/', label: 'Schedule', end: true }, { to: '/cockpit', label: 'Capture' }],
   },
-  { to: '/brief', label: 'Brief', match: ['/brief'] },
+  {
+    to: '/triage', label: 'Triage', match: ['/triage', '/brief'],
+    tabs: [{ to: '/triage', label: 'Positions', end: true }, { to: '/brief', label: 'My day' }, { to: '/triage/inbox', label: 'To file' }, { to: '/triage/lists', label: 'Old lists' }],
+  },
   { to: '/workspace/items', label: 'Workspace', match: ['/workspace'] },
-  { to: '/trackers/actions', label: 'Actions', match: ['/trackers/actions'] },
   { to: '/programme', label: 'Programme', match: ['/programme'] },
   {
     to: '/trackers/drawings', label: 'Registers', match: ['/trackers'],
     tabs: [
       { to: '/trackers/drawings', label: 'Drawings' },
+      { to: '/trackers/actions', label: 'Actions' },
       { to: '/trackers/rfis', label: 'RFIs' },
       { to: '/trackers/variations', label: 'Variations' },
       { to: '/trackers/finishes-schedule', label: 'Finishes' },
@@ -32,7 +37,7 @@ export const NAV = [
   { to: '/reports', label: 'Reports', match: ['/reports'] },
 ];
 
-const inSection = (n, pathname) => (n.end ? pathname === n.to : (n.match || [n.to]).some(p => pathname === p || pathname.startsWith(`${p}/`)));
+const inSection = (n, pathname) => (n.end && pathname === n.to) || (!n.end || n.match ? (n.match || [n.to]).some(p => pathname === p || pathname.startsWith(`${p}/`)) : false);
 
 const linkCls = active => cx(
   'min-h-11 px-2.5 sm:px-3 inline-flex items-center gap-1 border-b-2 -mb-px font-mono text-[12px] uppercase tracking-[0.1em] no-underline whitespace-nowrap',
