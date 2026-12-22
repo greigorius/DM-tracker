@@ -32,6 +32,8 @@ const dwg = (n, item, status, extra = {}) => ({ id: D[n], url: `u/d${n}`, create
 const rfi = (n, items, drawings, stopsWork, status, raised, extra = {}) => ({ id: `7${String(n).padStart(31, '0')}`, url: `u/r${n}`, created_time: `${raised}T09:00:00Z`,
   properties: { 'RFI Description': ttl(`R${n}`), 'RFI Number': num(n), 'Related Item(s)': rel(...items), Drawing: rel(...drawings), 'Stops Work': chk(stopsWork), 'RFI Status': sel(status), 'TBC by': sel(extra.tbc || 'Architect'),
     'Date Raised': dt(raised), 'Date Responded': dt(extra.responded || null), 'Date Closed': dt(null) } })
+const act = (n, items, blocks, done) => ({ id: `9${String(n).padStart(31, '0')}`, url: `u/a${n}`, created_time: '2026-10-02T09:00:00Z',
+  properties: { Note: ttl(`Act${n}`), Items: rel(...items), 'Blocks Item': chk(blocks), Checked: chk(done), Received: dt('2026-10-02') } })
 const vc = (n, items, type, status, requested, decision = null, override = null) => ({ id: `8${String(n).padStart(31, '0')}`, url: `u/v${n}`, created_time: '2026-01-01T00:00:00Z',
   properties: { 'Variation Description': ttl(`V${n}`), ID: { type: 'unique_id', unique_id: { number: n } }, Items: rel(...items), 'Variation Type': sel(type), 'Pause Override': sel(override), 'Variation Status': sel(status), 'Change Request Date': dt(requested), 'Decision Date': dt(decision) } })
 
@@ -52,6 +54,9 @@ const PAGES = {
     vc(2, [I.I], 'Design Change', 'Instruction Received', '2026-09-01', '2026-09-20'),
     vc(3, [I.H], 'Minor', 'Awaiting Instruction', '2026-10-01'),
   ],
+  actions: [
+    act(1, [I.J], true, false), act(2, [I.A], true, true), act(3, [I.A], false, false),
+  ],
   tasks: [
     task('A', 'In Design', { dtStart: '2026-08-01' }), task('B', 'Ongoing'), task('C', 'Complete'), task('D', 'Blocked', { locked: true }),
     task('E', 'In Progress', { dtStart: '2026-06-01' }), task('F', 'In Progress', { dtStart: '2026-06-01' }), task('G', 'In Progress', { dtStart: '2026-06-01' }),
@@ -62,7 +67,7 @@ const PAGES = {
     dwg(5, I.H, 'In Production'), dwg(6, I.I, 'DM Review'), dwg(7, I.J, 'DT Review'), dwg(8, I.K, 'DM Review', { locked: true }),
   ],
 }
-const DB = { '36f210e4582e8035baaeee8d16b11d4e': 'submissions', '22d210e4582e80189f63f2cee93be4b3': 'rfis', '22d210e4582e81359357c8ce288be096': 'variations',
+const DB = { '366210e4582e80888df0d1efa95276e4': 'actions', '36f210e4582e8035baaeee8d16b11d4e': 'submissions', '22d210e4582e80189f63f2cee93be4b3': 'rfis', '22d210e4582e81359357c8ce288be096': 'variations',
   'bb783a35a407463789c678ebc76c8699': 'tasks', '13b210e4582e8168923ff79fa8628b59': 'drawings' }
 
 globalThis.fetch = async (url, opts = {}) => {
@@ -101,7 +106,7 @@ test('fixture covers every outcome', () => {
   const hub = deriveStatuses(snaps, TODAY)
   const by = Object.fromEntries(hub.items.map((r) => [r.name, r.proposed]))
   assert.deepEqual(by, { A: 'In Progress', B: 'Blocked', C: 'Design Complete', D: 'Blocked', E: 'Blocked', F: 'Blocked', G: 'Blocked',
-    H: 'Design Complete', I: 'In Production', J: 'In Progress', K: 'Omitted', L: 'Blocked' })
+    H: 'Design Complete', I: 'In Production', J: 'Blocked', K: 'Omitted', L: 'Blocked' })
   const dw = Object.fromEntries(hub.drawings.map((r) => [r.number, r.proposed]))
   assert.equal(dw['D-001'], 'Client Review', 'supplier RFI only matters during design stages')
   assert.equal(dw['D-007'], 'With Supplier', 'drawn by a supplier')
