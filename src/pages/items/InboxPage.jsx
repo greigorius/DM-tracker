@@ -225,7 +225,7 @@ function BulkBar({ recs, d, coord, projectOptions, lookups, people, onDone }) {
   );
 }
 
-export default function InboxPage() {
+export default function InboxPage({ withoutLoose = false }) {
   const { search } = useLocation();
   const [params] = useSearchParams();
   const { data: d } = useOutletContext();
@@ -236,7 +236,8 @@ export default function InboxPage() {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(() => new Set());
   const coord = useMemo(() => coordIndex(d.all.tasks), [d.all.tasks]);
-  const all = useMemo(() => inboxRecords(snaps), [snaps]);
+  // Inbox › Triage lists open notes/actions on no item in its one-line queue: here, the rest
+  const all = useMemo(() => inboxRecords(snaps).filter(r => !(withoutLoose && r.db === 'actions' && !(r.row.itemIds || []).length)), [snaps, withoutLoose]);
   const filed = useMemo(() => filedToday(snaps, d.today), [snaps, d.today]);
   const projectOptions = useMemo(() => d.all.projects.filter(p => !p.archived && /^in progress$/i.test(p.status || ''))
     .map(p => ({ value: p.id, label: p.title || 'Untitled' })).sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })), [d.all.projects]);
@@ -245,7 +246,7 @@ export default function InboxPage() {
   const missing = useMemo(() => projectOptions.filter(p => !coord.get(p.value)?.item), [projectOptions, coord]);
 
   // Old links (Cockpit cards, Brief KPIs) carry ?tab= / ?filter= for the tabbed lists
-  if (params.get('tab') || params.get('filter')) return <Navigate to={`/triage/lists${search}`} replace />;
+  if (params.get('tab') || params.get('filter')) return <Navigate to={`/inbox${search.replace(/[?&](tab|filter)=[^&]*/g, '')}`} replace />;
   if (d.isPending || isPending) return <Card className="p-4"><SkeletonRows rows={10} /></Card>;
 
   const needle = q.trim().toLowerCase();
@@ -265,7 +266,6 @@ export default function InboxPage() {
         ))}
         <span className="ml-auto flex items-center gap-2">
           <SearchBox value={q} onChange={setQ} />
-          <Link to="/triage/lists" className="min-h-11 px-3 inline-flex items-center font-mono text-[12px] text-muted no-underline hover:text-text-2">Old lists →</Link>
         </span>
       </div>
 

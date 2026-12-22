@@ -7,32 +7,40 @@ import { inboxRecords, INBOX_DBS } from '../../pages/items/inbox.js';
 import { preloadRoute } from '../../routes.jsx';
 import { cx } from './primitives.jsx';
 
-// Top level (workspace spec §2): log (Cockpit), triage (positions, filing), read (Brief),
-// work (Workspace), chase (Actions), dates (Programme), registers and reports. Sections with `tabs` show them as a second row.
+// Header tabs (Hub simplification, Dec 2026): five sections. Items are opened and edited in the
+// drill-down from Home; quick add sits above the tabs on every page; the Ask box finds the rest.
+//   Home       the drawing release schedule; click an item for its drill-down
+//   Inbox      Triage (sort loose notes, actions, records) · Current position (Claude's item lines)
+//   Trackers   open actions: All · Team (with the DT emails) · Suppliers · External
+//   Registers  Drawings · RFIs · Variations · Finishes
+//   Reports    Summary (what needs you, movements) · Programme · More
+// Old URLs redirect (App.jsx). Sections with `tabs` show them as a second row.
 export const NAV = [
   { to: '/', label: 'Home', end: true },
-  { to: '/cockpit', label: 'Cockpit', match: ['/cockpit'] },
   {
-    to: '/triage', label: 'Triage', match: ['/triage'],
-    tabs: [{ to: '/triage', label: 'Positions', end: true }, { to: '/triage/inbox', label: 'To file' }, { to: '/triage/lists', label: 'Old lists' }],
+    to: '/inbox', label: 'Inbox', match: ['/inbox'],
+    tabs: [{ to: '/inbox', label: 'Triage', end: true }, { to: '/inbox/position', label: 'Current position' }],
   },
-  { to: '/brief', label: 'Brief', match: ['/brief'] },
-  { to: '/workspace/items', label: 'Workspace', match: ['/workspace'] },
-  { to: '/trackers/actions', label: 'Actions', match: ['/trackers/actions'] },
-  { to: '/programme', label: 'Programme', match: ['/programme'] },
   {
-    to: '/trackers/drawings', label: 'Registers', match: ['/trackers'],
+    to: '/trackers', label: 'Trackers', match: ['/trackers'],
+    tabs: [{ to: '/trackers', label: 'All', end: true }, { to: '/trackers/team', label: 'Team' }, { to: '/trackers/suppliers', label: 'Suppliers' }, { to: '/trackers/external', label: 'External' }],
+  },
+  {
+    to: '/registers/drawings', label: 'Registers', match: ['/registers'],
     tabs: [
-      { to: '/trackers/drawings', label: 'Drawings' },
-      { to: '/trackers/rfis', label: 'RFIs' },
-      { to: '/trackers/variations', label: 'Variations' },
-      { to: '/trackers/finishes-schedule', label: 'Finishes' },
+      { to: '/registers/drawings', label: 'Drawings' },
+      { to: '/registers/rfis', label: 'RFIs' },
+      { to: '/registers/variations', label: 'Variations' },
+      { to: '/registers/finishes', label: 'Finishes' },
     ],
   },
-  { to: '/reports', label: 'Reports', match: ['/reports'] },
+  {
+    to: '/reports', label: 'Reports', match: ['/reports', '/programme'],
+    tabs: [{ to: '/reports', label: 'Summary', end: true }, { to: '/programme', label: 'Programme' }, { to: '/reports/more', label: 'More' }],
+  },
 ];
 
-const inSection = (n, pathname) => (n.end ? pathname === n.to : (n.match || [n.to]).some(p => pathname === p || pathname.startsWith(`${p}/`)));
+const inSection = (n, pathname) => (n.end && pathname === n.to) || (!n.end || n.match ? (n.match || [n.to]).some(p => pathname === p || pathname.startsWith(`${p}/`)) : false);
 
 const linkCls = active => cx(
   'min-h-11 px-2.5 sm:px-3 inline-flex items-center gap-1 border-b-2 -mb-px font-mono text-[12px] uppercase tracking-[0.1em] no-underline whitespace-nowrap',
@@ -75,11 +83,11 @@ export function HubNav() {
           <NavLink key={n.to} to={n.to} className={() => linkCls(n === section)} aria-current={n === section ? 'page' : undefined}
             onMouseEnter={() => preloadRoute(n.to)} onFocus={() => preloadRoute(n.to)}>
             {n.label}
-            {n.to === '/triage' && inbox > 0 && (
+            {n.to === '/inbox' && inbox > 0 && (
               <span className="ml-1 px-1 border border-accent/50 text-accent font-mono text-[10px] leading-4 tabular-nums" title={`${inbox} records still to file`}>{inbox}</span>
             )}
-            {n.to === '/triage' && teamErrors > 0 && (
-              <span className="ml-1 px-1 border border-danger/50 text-danger font-mono text-[10px] leading-4 tabular-nums" title={`${teamErrors} Team errors in Triage`}>{teamErrors}</span>
+            {n.to === '/inbox' && teamErrors > 0 && (
+              <span className="ml-1 px-1 border border-danger/50 text-danger font-mono text-[10px] leading-4 tabular-nums" title={`${teamErrors} Team errors in Inbox`}>{teamErrors}</span>
             )}
           </NavLink>
         ))}

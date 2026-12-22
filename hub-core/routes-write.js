@@ -10,6 +10,7 @@ import { updateProgrammeItem, updateProgrammeProject } from './programme/sync.js
 import { applyItemProgramme, previewItemProgramme } from './programme/dates-write.js';
 import { issueBaseline } from './programme/baseline-write.js';
 import { getPositions, startPositions, decide, editLine } from './positions.js';
+import { startAsk, getAsk } from './ask.js';
 
 export const writeRoutes = [
   ['POST', /^\/api\/actions\/?$/, ({ body }) => createAction(body)],
@@ -51,6 +52,8 @@ export const writeRoutes = [
   ['POST', /^\/api\/positions\/run\/?$/, ({ body }) => startPositions(body?.projectId)],
   ['POST', /^\/api\/positions\/decide\/?$/, ({ body }) => decide(body)],
   ['POST', /^\/api\/positions\/edit\/?$/, ({ body }) => editLine(body)],
+  ['POST', /^\/api\/ask\/?$/, ({ body }) => startAsk(body)],
+  ['GET', /^\/api\/ask\/([0-9a-f-]{36})\/?$/, ({ params }) => getAsk(params[0])],
   // Interactive refresh: incremental only, short budget. Full rebuilds run in the background function.
   // DBs that need a full rebuild (first deploy, mapper change) are handed to the background job.
   ['POST', /^\/api\/sync-now\/?$/, async ({ query }) => {

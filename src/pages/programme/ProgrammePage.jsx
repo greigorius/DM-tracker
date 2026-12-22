@@ -191,7 +191,7 @@ export default function ProgrammePage() {
       <div className="flex flex-wrap items-center justify-between gap-3 -mt-2">
         <span className="font-mono text-[12px] text-muted">
           {items.length} item{items.length === 1 ? '' : 's'}
-          {' · Programme Dates · change dates on '}<Link to={`/workspace/items${projectId ? `?project=${projectId}` : ''}`} className="text-accent no-underline hover:underline">Workspace → Items</Link>
+          {' · Programme Dates · change dates on '}<Link to={`/${projectId ? `?project=${projectId}` : ''}`} className="text-accent no-underline hover:underline">each item's drill-down on Home</Link>
         </span>
         <Legend />
       </div>

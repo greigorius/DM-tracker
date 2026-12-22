@@ -6,6 +6,8 @@ import { useBootstrap, useSyncNow } from '../../hooks/hub.js';
 import { useToast } from './Toast.jsx';
 import { cx } from './primitives.jsx';
 import { HubNav } from './HubNav.jsx';
+import { AskBox } from './AskBox.jsx';
+import { QuickAddBar } from './QuickAddBar.jsx';
 
 export function timeAgo(iso, now = Date.now()) {
   if (!iso) return 'never';
@@ -68,10 +70,11 @@ export function AppHeader({ title, subtitle }) {
           <span className="font-mono text-[12px] uppercase tracking-[0.14em] text-text-2 hidden sm:inline">Axiom DL Hub</span>
         </Link>
         <span className="hidden sm:block w-px h-6 bg-line" aria-hidden="true" />
-        <div className="flex items-baseline gap-3 min-w-0">
-          <h1 className="m-0 text-[20px] font-semibold tracking-[-0.01em] truncate">{title}</h1>
+        <div className="flex items-baseline gap-3 min-w-0 flex-1">
+          <h1 className="m-0 text-[20px] font-semibold tracking-[-0.01em] shrink-0 whitespace-nowrap">{title}</h1>
           {subtitle && <span className="hidden md:inline font-mono text-[12px] text-muted truncate">{subtitle}</span>}
         </div>
+        <AskBox />
         <div className="ml-auto flex items-center gap-4">
           <span className="hidden md:inline font-mono text-[12px] text-muted">{date}</span>
           <span className="font-mono text-[12px] text-muted inline-flex items-center gap-2" aria-live="polite">
@@ -89,6 +92,7 @@ export function AppHeader({ title, subtitle }) {
           </button>
         </div>
       </div>
+      <QuickAddBar />
       <HubNav />
     </header>
   );

@@ -204,7 +204,7 @@ export function TriageQueue({ doc, project }) {
     </select>
   );
 
-  if (!lines.length) return null;
+  if (!lines.length) return snaps.isPending ? null : <Card className="p-4 text-[14px] text-muted">Nothing to triage: every note and action is on an item.</Card>;
   const shown = all ? lines : lines.slice(0, SHOW);
   const allPicked = shown.length > 0 && shown.every(l => picked.has(l.id));
   const cols = 'grid grid-cols-[2rem_4.75rem_4.5rem_minmax(12rem,1fr)_minmax(9rem,15rem)_minmax(8rem,12rem)_9.5rem_2.75rem_2.75rem_2.75rem] items-center gap-2';

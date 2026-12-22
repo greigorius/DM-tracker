@@ -72,7 +72,7 @@ export function ReviewTab({ items, today, selected, onSelect, projectName }) {
               {!projectName && <span className="font-mono text-[12px] text-muted">{sel.projectName}</span>}
             </div>
             <span className="flex flex-wrap gap-2">
-              <Link to={`/workspace/items?project=${sel.projectId}&item=${sel.itemId}`} className="min-h-11 px-3 inline-flex items-center gap-2 border border-accent/60 text-accent no-underline font-mono text-[12px] uppercase tracking-[0.08em] hover:bg-surface-hi">
+              <Link to={`/?project=${sel.projectId}&item=${sel.itemId}`} className="min-h-11 px-3 inline-flex items-center gap-2 border border-accent/60 text-accent no-underline font-mono text-[12px] uppercase tracking-[0.08em] hover:bg-surface-hi">
                 Edit programme
               </Link>
               <a href={sel.url} target="_blank" rel="noreferrer" className="min-h-11 px-3 inline-flex items-center gap-2 border border-line-strong text-text-2 no-underline font-mono text-[12px] uppercase tracking-[0.08em] hover:bg-surface-hi">

@@ -12,6 +12,8 @@ export const pages = {
   triage: lazyPage(() => import('./pages/brief/TriagePage.jsx')),
   inbox: lazyPage(() => import('./pages/items/InboxPage.jsx')),
   positions: lazyPage(() => import('./pages/brief/PositionsPage.jsx')),
+  inboxTriage: lazyPage(() => import('./pages/brief/InboxTriagePage.jsx')),
+  trackers: lazyPage(() => import('./pages/trackers/TrackersPage.jsx')),
   tasks: lazyPage(() => import('./pages/TasksPage.jsx')),
   actions: lazyPage(() => import('./pages/actions/ActionsPage.jsx')),
   team: lazyPage(() => import('./pages/team/TeamPage.jsx')),
@@ -31,29 +33,25 @@ export const pages = {
 // path → page, used by App and by preloadRoute
 export const ROUTES = [
   ['/', pages.home],
-  ['/trackers/actions', pages.actions],
-  ['/workspace/items', pages.itemSchedule],
-  ['/workspace/team', pages.teamLens],
-  ['/workspace/projects', pages.projectsLens],
-  ['/workspace/suppliers', pages.suppliersLens],
+  ['/trackers', pages.trackers],
+  ['/trackers/team', pages.trackers],
+  ['/trackers/suppliers', pages.trackers],
+  ['/trackers/external', pages.trackers],
+  ['/registers/drawings', pages.drawings],
+  ['/registers/rfis', pages.rfis],
+  ['/registers/variations', pages.variations],
+  ['/registers/finishes', pages.finishes],
   ['/programme', pages.programme],
   ['/programme/:projectId', pages.programme],
-  ['/trackers/rfis', pages.rfis],
-  ['/trackers/variations', pages.variations],
-  ['/trackers/finishes-schedule', pages.finishes],
-  ['/trackers/drawings', pages.drawings],
-  ['/reports', pages.reports],
+  ['/reports/more', pages.reports],
 ];
 
 
 export function preloadRoute(path) {
-  if (path === '/triage/inbox') { pages.briefLayout.preload().catch(() => {}); pages.inbox.preload().catch(() => {}); return; }
-  if (path === '/triage/lists') { pages.briefLayout.preload().catch(() => {}); pages.triage.preload().catch(() => {}); return; }
-  if (path === '/brief' || path === '/triage') {
-    pages.briefLayout.preload().catch(() => {});
-    (path === '/triage' ? pages.positions : pages.brief).preload().catch(() => {});
-    return;
-  }
+  const layout = () => pages.briefLayout.preload().catch(() => {});
+  if (path === '/inbox') { layout(); pages.inboxTriage.preload().catch(() => {}); return; }
+  if (path === '/inbox/position') { layout(); pages.positions.preload().catch(() => {}); return; }
+  if (path === '/reports') { layout(); pages.brief.preload().catch(() => {}); return; }
   const hit = ROUTES.find(([p]) => p === path);
   hit?.[1].preload?.().catch(() => {});
 }
