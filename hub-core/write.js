@@ -268,7 +268,7 @@ const FIELD_MAP = {
     start: ['Start Date', 'date'], end: ['End Date (Manual)', 'date'], hours: ['Task Hours (Est)', 'number'],
     changeTask: ['Change Task', 'check'], vcIds: ['Related Variation', 'rel'], rfiIds: ['Related RFI', 'rel'],
   },
-  meetings: { itemIds: ['Items', 'rel'], status: ['Status', 'select'], summary: ['Summary', 'text'], date: ['Date', 'date'], type: ['Meeting Type', 'select'] },
+  meetings: { itemIds: ['Items', 'rel'], projectIds: ['Project', 'rel'], status: ['Status', 'select'], summary: ['Summary', 'text'], date: ['Date', 'date'], type: ['Meeting Type', 'select'] },
   team: { email: ['Email', 'email'], role: ['Role', 'select'], capacity: ['Weekly Capacity (hrs)', 'number'] },
 };
 // Until Task Done is deleted, a To Do Status write also ticks/unticks it so old

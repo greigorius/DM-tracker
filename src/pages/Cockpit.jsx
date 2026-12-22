@@ -275,7 +275,7 @@ function JustLogged({ boot, loading }) {
     <Card className="flex flex-col min-w-0" aria-labelledby="logged-label">
       <div className="px-4 pt-4">
         <SectionLabel right={<span className="flex gap-3">
-          {gaps.size > 0 && <Link to="/triage" className="font-mono text-[12px] text-accent no-underline hover:underline">Inbox · {gaps.size} to file →</Link>}
+          {gaps.size > 0 && <Link to="/triage/inbox" className="font-mono text-[12px] text-accent no-underline hover:underline">Inbox · {gaps.size} to file →</Link>}
           {logUrl && <a href={logUrl} target="_blank" rel="noreferrer" className="font-mono text-[12px] text-text-2 hover:text-accent no-underline">Activity log →</a>}
         </span>}>
           <span id="logged-label">Just logged</span>
@@ -295,7 +295,7 @@ function JustLogged({ boot, loading }) {
                 <div className="mt-1 font-mono text-[11px] text-muted truncate">
                   {[projects.get(e.projectId), items.get(e.itemId), e.source, e.pending ? 'saving…' : timeAgo(e.at)].filter(Boolean).join(' · ')}
                 </div>
-                {gaps.get(e.refId) && <Link to="/triage" className="mt-1 inline-block font-mono text-[11px] text-danger no-underline hover:underline">Needs {gaps.get(e.refId).map(k => FIELD_LABEL[k]).join(' · ')} → Inbox</Link>}
+                {gaps.get(e.refId) && <Link to="/triage/inbox" className="mt-1 inline-block font-mono text-[11px] text-danger no-underline hover:underline">Needs {gaps.get(e.refId).map(k => FIELD_LABEL[k]).join(' · ')} → Inbox</Link>}
               </div>
             </li>
           ))}

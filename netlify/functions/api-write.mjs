@@ -6,6 +6,6 @@ export default req => handle(writeRoutes, req);
 
 export const config = {
   path: ['/api/actions', '/api/actions/*', '/api/rfis', '/api/variations', '/api/items/*', '/api/records/*', '/api/sync-now', '/api/team/*', '/api/item-bic/*', '/api/due-dates/*', '/api/duplicates/merge', '/api/duplicates/dismiss',
-    '/api/programme/*', '/api/todo/*', '/api/meetings', '/api/suppliers', '/api/item-status/plan', '/api/item-status/apply', '/api/views'],
+    '/api/programme/*', '/api/todo/*', '/api/meetings', '/api/suppliers', '/api/item-status/plan', '/api/item-status/apply', '/api/views', '/api/positions', '/api/positions/*'],
   method: ['GET', 'POST', 'PATCH'],
 };

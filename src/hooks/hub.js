@@ -367,3 +367,46 @@ export function useSaveRegisterViews() {
     onSuccess: data => qc.setQueryData(viewsKey, data),
   });
 }
+
+// ── Triage › Positions (Claude) ──────────────────────────────────────────────
+// Each live item's position and blocker for one project. A run happens in the background, so the
+// query looks again every 5 s while one is going.
+const positionsKey = projectId => ['positions', projectId];
+export function usePositions(projectId) {
+  return useQuery({
+    queryKey: positionsKey(projectId),
+    queryFn: ({ signal }) => api(`/api/positions?project=${encodeURIComponent(projectId)}`, { signal }),
+    enabled: !!projectId,
+    refetchInterval: q => (q.state.data?.running ? 5000 : false),
+  });
+}
+export function useRunPositions(projectId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api('/api/positions/run', { method: 'POST', body: { projectId } }),
+    onSuccess: doc => qc.setQueryData(positionsKey(projectId), old => ({ ...(old || {}), ...doc, running: doc.running || new Date().toISOString() })),
+  });
+}
+export function useDecidePosition(projectId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: vars => api('/api/positions/decide', { method: 'POST', body: { projectId, ...vars } }),
+    // a moved suggestion stays open (it still needs ticking), so only the others are marked straight away
+    onMutate: vars => qc.setQueryData(positionsKey(projectId), old => (!old || (vars.decision === 'move' && old.items.some(i => (i.suggestions || []).some(x => x.key === vars.key)))) ? old : ({ ...old, decided: { ...(old.decided || {}), [vars.key]: { decision: vars.decision, at: new Date().toISOString() } } })),
+    onError: () => qc.invalidateQueries({ queryKey: positionsKey(projectId) }),
+    // a saved note or action is in Notion now: refresh what reads it
+    onSuccess: (r, vars) => {
+      // a moved point is now a note on its item: show it there
+      if (vars.decision === 'move' && r?.items) qc.setQueryData(positionsKey(projectId), old => old && ({ ...old, items: old.items.map(i => r.items.find(x => x.itemId === i.itemId) || i) }));
+      if (vars.decision === 'accept') { qc.invalidateQueries({ queryKey: keys.snapshot('actions') }); qc.invalidateQueries({ queryKey: keys.snapshot('meetings') }); }
+    },
+  });
+}
+// Correct an item's position or blocker line (meeting transcripts mishear); kept for the next run
+export function useEditPosition(projectId) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: vars => api('/api/positions/edit', { method: 'POST', body: { projectId, ...vars } }),
+    onSuccess: ({ item }) => qc.setQueryData(positionsKey(projectId), old => old && ({ ...old, items: old.items.map(i => (i.itemId === item.itemId ? item : i)) })),
+  });
+}
