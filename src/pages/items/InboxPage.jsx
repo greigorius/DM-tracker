@@ -5,7 +5,8 @@
 // leaves the list. Target: empty. Shown on Inbox › Triage under the one-line queue.
 // A row you complete here stays until you act on it: its tick turns green (Done: closes it) and its
 // file icon turns amber (File: it's complete, take it off the list). File all / Complete all at the
-// top do that for every complete row.
+// top do that for every complete row. A missing due (or a to-do's end) is suggested once the item
+// and who it sits with are known (hub-core/due-rules.js) and saved when you file or complete it.
 import { useMemo, useState } from 'react';
 import { Link, Navigate, useLocation, useOutletContext, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, Trash2, Check as Tick, FileCheck2 } from 'lucide-react';
@@ -19,6 +20,8 @@ import { openRecords, filedToday, INBOX_DBS, FIELD_LABEL } from './inbox.js';
 import { Responsible } from '../actions/Responsible.jsx';
 import { bicSet } from '../actions/party.js';
 import { fmtAction } from '../../../hub-core/team.js';
+import { suggestDue } from '../../../hub-core/due-rules.js';
+import { useNextDelivery } from '../../hooks/nextDelivery.js';
 
 // Selects share the row and shrink to fit, so every control stays on one line
 const FIT = 'flex-1 basis-[140px] min-w-0 !max-w-none';
@@ -65,7 +68,7 @@ function InboxRow({ rec, d, coord, projectOptions, lookups, people, suppliers, s
     onError: e => toast.show(`Not created: ${e.message}`, { tone: 'danger' }),
   });
   const isAction = db === 'actions';
-  const miss = k => rec.missing.includes(k);
+  const miss = k => rec.todo.includes(k);
   const dts = people.filter(p => /\(DT\)$/.test(p.label));
   // Assignee (Person): actions and to-dos. Assigning a DT to an action passes it to the DT team.
   const hasPerson = isAction || db === 'todo';
@@ -98,7 +101,8 @@ function InboxRow({ rec, d, coord, projectOptions, lookups, people, suppliers, s
         <span className="font-mono text-[12px] text-muted">{meta}</span>
       </span>
       <span className="flex flex-wrap items-center gap-1.5 pl-7 font-mono text-[11px]">
-        {rec.missing.length ? <span className="text-danger">Needs {rec.missing.map(k => FIELD_LABEL[k]).join(' · ')}</span> : <span className="text-ok">Complete: file it, or tick it done</span>}
+        {rec.todo.length ? <span className="text-danger">Needs {rec.todo.map(k => FIELD_LABEL[k]).join(' · ')}</span> : <span className="text-ok">Complete: file it, or tick it done</span>}
+        {rec.sugg && <span className="text-accent">{rec.sugg.field === 'end' ? 'End' : 'Due'} {fmtDay(rec.sugg.date)} · {rec.sugg.why} (saved when filed)</span>}
         {!rec.missing.includes('item') && <Badge tone="info">{d.items_.get(row.itemIds?.[0])?.title || 'item'}</Badge>}
       </span>
       <span className="flex items-start gap-2">
@@ -136,7 +140,7 @@ function InboxRow({ rec, d, coord, projectOptions, lookups, people, suppliers, s
         </>}
         </span>
         <span className="shrink-0 flex items-center gap-2">
-          {(() => { const ok = !rec.missing.length; const canDone = !!DONE_SET[db]; return <>
+          {(() => { const ok = !rec.todo.length; const canDone = !!DONE_SET[db]; return <>
           {canDone && <button type="button" disabled={!ok} onClick={onDone} aria-label="Done" title={ok ? (kind === 'Note' ? 'Done: archive the note' : `Done: close the ${kind.toLowerCase()}`) : 'Fill in what it needs first'}
             className={cx('shrink-0 min-h-11 min-w-11 inline-flex items-center justify-center border', ok ? 'border-ok bg-ok text-ground cursor-pointer hover:opacity-90' : 'border-line-strong bg-transparent text-muted opacity-50 cursor-not-allowed')}><Tick size={16} /></button>}
           <button type="button" disabled={!ok} onClick={onFile} aria-label="File" title={ok ? 'File: complete, take it off the list' : 'Fill in what it needs first'}
@@ -256,11 +260,24 @@ export default function InboxPage({ withoutLoose = false }) {
   const recs = useMemo(() => openRecords(snaps).filter(r => !(withoutLoose && r.db === 'actions' && !(r.row.itemIds || []).length)), [snaps, withoutLoose]);
   const fresh = recs.filter(r => r.missing.length && !held.has(r.row.id));
   if (fresh.length) setHeld(new Set([...held, ...fresh.map(r => r.row.id)]));
-  const all = useMemo(() => recs.filter(r => !gone.has(r.row.id) && (r.missing.length || held.has(r.row.id))), [recs, held, gone]);
+  const { nextOf, today: day } = useNextDelivery();
+  const dtIds = useMemo(() => new Set(d.all.team.filter(p => p.role === 'DT').map(p => p.id)), [d.all.team]);
+  const all = useMemo(() => recs.filter(r => !gone.has(r.row.id) && (r.missing.length || held.has(r.row.id))).map(r => {
+    // The date it should have, once its item and who it sits with are known
+    const field = r.kind === 'Action' ? 'due' : r.db === 'todo' ? 'end' : null;
+    if (!field || !r.missing.includes(field) || r.missing.includes('item')) return { ...r, todo: r.missing };
+    const bic = r.db === 'todo' ? (dtIds.has(r.row.personIds?.[0]) ? 'DT' : null) : r.row.bic;
+    const sugg = suggestDue({ bic, blocks: !!r.row.blocks, text: r.row.title, next: nextOf(r.row.itemIds?.[0]), today: day });
+    return { ...r, sugg: sugg ? { ...sugg, field } : null, todo: sugg ? r.missing.filter(k => k !== field) : r.missing };
+  }), [recs, held, gone, nextOf, dtIds, day]);
   const doneUpdate = { actions: useUpdateRecord('actions'), todo: useUpdateRecord('todo'), rfis: useUpdateRecord('rfis') };
   const toastTop = useToast();
-  const fileRec = r => setGone(g => new Set(g).add(r.row.id));
-  const doneRec = (r, quiet) => doneUpdate[r.db].mutate({ id: r.row.id, set: DONE_SET[r.db]() }, {
+  const fileUpdate = { actions: doneUpdate.actions, todo: doneUpdate.todo };
+  const fileRec = r => {
+    setGone(g => new Set(g).add(r.row.id));
+    if (r.sugg) fileUpdate[r.db].mutate({ id: r.row.id, set: { [r.sugg.field]: r.sugg.date } }, { onError: e => toastTop.show(`Due date not saved: ${e.message}`, { tone: 'danger' }) });
+  };
+  const doneRec = (r, quiet) => doneUpdate[r.db].mutate({ id: r.row.id, set: { ...DONE_SET[r.db](), ...(r.sugg && { [r.sugg.field]: r.sugg.date }) } }, {
     onSuccess: () => { fileRec(r); if (!quiet) toastTop.show(`${r.kind} ${r.kind === 'Note' ? 'archived' : 'closed'}`); },
     onError: e => toastTop.show(`Not closed: ${e.message}`, { tone: 'danger' }),
   });
@@ -279,7 +296,7 @@ export default function InboxPage({ withoutLoose = false }) {
   const counts = Object.fromEntries(KINDS.map(k => [k, all.filter(r => r.kind === k).length]));
   const rows = all.filter(r => (!kind || r.kind === kind) && (!needle || [labelOf(r), r.row.source, r.row.from].filter(Boolean).join(' ').toLowerCase().includes(needle)));
   const chosen = rows.filter(r => sel.has(r.row.id));
-  const complete = rows.filter(r => !r.missing.length);
+  const complete = rows.filter(r => !r.todo.length);
   const doable = complete.filter(r => DONE_SET[r.db]);
   const fileAll = () => { setGone(g => new Set([...g, ...complete.map(r => r.row.id)])); toastTop.show(`Filed ${complete.length}`); };
   const doneAll = () => {
