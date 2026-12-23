@@ -155,12 +155,14 @@ export function buildSectionsTable({ sections, show, title = '', subtitle = '', 
   const parts = sections.filter(s => s.groups.some(g => g.rows.length) || s.empty).map(s => {
     const cols = keep(s.columns);
     const n = cols.length;
-    const head = `<tr>${cols.map(c => `<th${c.width ? ` width="${c.width}"` : ''} bgcolor="${C.head}" align="left" style="${cellStyle({ bg: C.head, bold: true, color: C.muted, width: c.width })};font-size:12px;">${txt(esc(c.label), { color: C.muted, size: 12, bold: true })}</th>`).join('')}</tr>`;
+    // fixed widths only on short no-wrap columns (refs, dates); text columns share the rest
+    const fw = c => (c.nowrap ? c.width : null);
+    const head = `<tr>${cols.map(c => `<th${fw(c) ? ` width="${fw(c)}"` : ''} bgcolor="${C.head}" align="left" style="${cellStyle({ bg: C.head, bold: true, color: C.muted, width: fw(c) })};font-size:12px;${!fw(c) && c.width ? `min-width:${c.width}px;` : ''}">${txt(esc(c.label), { color: C.muted, size: 12, bold: true })}</th>`).join('')}</tr>`;
     const body = s.groups.filter(g => g.rows.length).map(g =>
       (g.name ? `<tr><td colspan="${n}" bgcolor="${C.group}" style="background-color:${C.group};border:1px solid ${C.line};padding:6px 8px;font-family:${FONT};font-size:13px;line-height:18px;font-weight:bold;color:${C.ink};">${txt(esc(g.name), { bold: true })}${g.count === false ? '' : txt(`&nbsp;&nbsp;(${g.rows.length})`, { color: C.muted })}</td></tr>` : '')
       + g.rows.map(r => `<tr>${cols.map(c => {
         const t = TONE[r._tone?.[c.key]];
-        return td(br(r[c.key] ?? ''), { width: c.width, bold: c.bold || !!t, nowrap: c.nowrap, color: t ? t[0] : c.muted ? C.muted : C.ink, bg: t ? t[1] : null });
+        return td(br(r[c.key] ?? ''), { width: fw(c), bold: c.bold || !!t, nowrap: c.nowrap, color: t ? t[0] : c.muted ? C.muted : C.ink, bg: t ? t[1] : null });
       }).join('')}</tr>`).join('')).join('');
     if (s.heading) lines.push(s.heading.toUpperCase(), '');
     for (const g of s.groups.filter(x => x.rows.length)) {

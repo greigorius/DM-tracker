@@ -37,6 +37,8 @@ const daysBetween = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.pa
 const natural = (a, b) => String(a).localeCompare(String(b), 'en', { numeric: true, sensitivity: 'base' });
 const rfiRef = r => `RFI-${String(r.number ?? '?').padStart(3, '0')}`;
 const actRef = a => (a.number != null ? `ACT-${a.number}` : '');
+// "S5 reissue" + track "S5 Reissue" → "S5 reissue", not "S5 reissue (S5 Reissue)"
+const withTrack = (label, track) => (track && !String(label).toLowerCase().includes(String(track).toLowerCase()) ? `${label} (${track})` : label);
 
 /** Everything the reports need about one project, indexed. */
 export function projectData(rows, projectId, { positions = null, views = [], today, customer = '' } = {}) {
@@ -97,11 +99,11 @@ export function programmeOf(d, it) {
   let del = null;
   for (const v of vs) for (const s of v.stages || []) {
     if (s.na || s.state === 'closed' || !s.del?.date) continue;
-    if (!del || s.del.date < del.date) del = { date: s.del.date, stage: `${s.label}${s.state === 'pending' ? ' reissue' : ''}${v.track ? ` (${v.track})` : ''}` };
+    if (!del || s.del.date < del.date) del = { date: s.del.date, stage: withTrack(`${s.label}${s.state === 'pending' ? ' reissue' : ''}`, v.track) };
   }
   return {
     now, state, tone, del,
-    next: next ? `${next.label}${next.track ? ` (${next.track})` : ''}` : '', nextDate: next?.date || '',
+    next: next ? withTrack(next.label, next.track) : '', nextDate: next?.date || '',
   };
 }
 
@@ -227,7 +229,7 @@ function programmeSection(d, { weeks = 4 } = {}) {
   const until = addDays(d.today, weeks * 7);
   const rows = d.live.map(it => ({ it, pr: programmeOf(d, it) }))
     .filter(x => x.pr.tone === 'red' || x.pr.tone === 'amber' || (x.pr.nextDate && x.pr.nextDate <= until))
-    .map(({ it, pr }) => ({ _id: it.id, item: it.title, next: pr.next, date: day(pr.nextDate), dtDel: pr.del ? `${day(pr.del.date)} (${pr.del.stage})` : '', state: pr.state, blocker: blockerOf(d, it) || '', _tone: { state: pr.tone }, _sort: pr.nextDate || '9' }))
+    .map(({ it, pr }) => ({ _id: it.id, item: it.title, next: pr.next, date: day(pr.nextDate), dtDel: pr.del ? day(pr.del.date) : '', state: pr.state, blocker: blockerOf(d, it) || '', _tone: { state: pr.tone }, _sort: pr.nextDate || '9' }))
     .sort((a, b) => natural(a._sort, b._sort));
   return {
     heading: 'Programme', note: `Submissions due in the next ${weeks} weeks, and anything late or off programme.`,
