@@ -13,7 +13,7 @@ import { cx } from './primitives.jsx';
 //   Inbox      Triage (sort loose notes, actions, records) · Current position (Claude's item lines)
 //   Trackers   open actions: All · Team (with the DT emails) · Suppliers · External
 //   Registers  Drawings · RFIs · Variations · Finishes
-//   Reports    Summary (what needs you, movements) · Programme · More
+//   Reports    Summary (what needs you, movements) · Project summary · Agendas · Time · Programme · More
 // Old URLs redirect (App.jsx). Sections with `tabs` show them as a second row.
 export const NAV = [
   { to: '/', label: 'Home', end: true },
@@ -36,7 +36,7 @@ export const NAV = [
   },
   {
     to: '/reports', label: 'Reports', match: ['/reports', '/programme'],
-    tabs: [{ to: '/reports', label: 'Summary', end: true }, { to: '/programme', label: 'Programme' }, { to: '/reports/more', label: 'More' }],
+    tabs: [{ to: '/reports', label: 'Summary', end: true }, { to: '/reports/summary', label: 'Project summary' }, { to: '/reports/agendas', label: 'Agendas' }, { to: '/reports/time', label: 'Time' }, { to: '/programme', label: 'Programme' }, { to: '/reports/more', label: 'More' }],
   },
 ];
 

@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { ROUTES, pages } from './routes.jsx';
 
-const { briefLayout: BriefLayout, dailyBrief: DailyBrief, brief: BriefPage, positions: PositionsPage, inboxTriage: InboxTriagePage } = pages;
+const { briefLayout: BriefLayout, dailyBrief: DailyBrief, brief: BriefPage, positions: PositionsPage, inboxTriage: InboxTriagePage, projectSummary: ProjectSummaryPage, agendas: AgendasPage, time: TimePage } = pages;
 import { SkeletonRows } from './components/ui/index.js';
 
 function PageFallback() {
@@ -45,6 +45,15 @@ export default function App() {
           <Route element={<BriefLayout title="Reports" subtitle="What needs you, and the latest movements across the Hub" />}>
             <Route path="/reports" element={<BriefPage />} />
             <Route path="/brief/classic" element={<DailyBrief />} />
+          </Route>
+          <Route element={<BriefLayout title="Project summary" subtitle="Each item's position, blocker and programme, ready to copy into an email" />}>
+            <Route path="/reports/summary" element={<ProjectSummaryPage />} />
+          </Route>
+          <Route element={<BriefLayout title="Agendas" subtitle="The project's open records, cut for the meeting you're in" />}>
+            <Route path="/reports/agendas" element={<AgendasPage />} />
+          </Route>
+          <Route element={<BriefLayout title="Time" subtitle="Hours against allocation, and where the programme is moving" />}>
+            <Route path="/reports/time" element={<TimePage />} />
           </Route>
           {ROUTES.map(([path, Page]) => <Route key={path} path={path} element={<Page />} />)}
 

@@ -135,3 +135,49 @@ export async function copyRich(html, text) {
   sel.removeAllRanges(); el.remove();
   return ok;
 }
+
+// ── Any table, in sections ───────────────────────────────────────────────────
+// For reports that aren't open-action lists (project summary, agendas, time, finishes).
+//   sections: [{ heading?, note?, columns: [{ key, label, width?, bold?, nowrap?, muted? }],
+//                groups: [{ name?, rows: [{ [key]: text, _tone?: { [key]: 'red'|'amber'|'green' } }] }] }]
+// A group with no name gets no group row. Columns are filtered by `show` (keys) when given.
+const TONE = { red: [C.red, C.redBg], amber: [C.amber, C.amberBg], green: ['#1e6b3a', '#e7f4ec'] };
+
+export function buildSectionsTable({ sections, show, title = '', subtitle = '', intro = '', outro = '' }) {
+  const keep = cols => (show ? cols.filter(c => c.fixed || show.includes(c.key)) : cols);
+  const p = t => (t ? `<p style="margin:0 0 12px 0;font-family:${FONT};font-size:14px;line-height:20px;color:${C.ink};">${txt(br(t), { size: 14 })}</p>` : '');
+  const h = t => `<p style="margin:16px 0 6px 0;font-family:${FONT};font-size:15px;line-height:20px;font-weight:bold;color:${C.ink};">${txt(esc(t), { size: 15, bold: true })}</p>`;
+  const small = t => (t ? `<p style="margin:0 0 6px 0;font-family:${FONT};font-size:12px;line-height:16px;color:${C.muted};">${txt(br(t), { color: C.muted, size: 12 })}</p>` : '');
+  const bar = title ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:980px;border-collapse:collapse;"><tr><td bgcolor="${C.bar}" style="background-color:${C.bar};border:1px solid ${C.bar};padding:8px 10px;font-family:${FONT};font-size:14px;line-height:18px;font-weight:bold;color:#ffffff;">${txt(esc(title), { color: '#ffffff', size: 14, bold: true })}${subtitle ? txt(`&nbsp;&nbsp;·&nbsp;&nbsp;${esc(subtitle)}`, { color: '#c9d1db', size: 14 }) : ''}</td></tr></table>` : '';
+  const lines = [];
+  if (intro) lines.push(intro, '');
+  if (title) lines.push(subtitle ? `${title} · ${subtitle}` : title, '');
+  const parts = sections.filter(s => s.groups.some(g => g.rows.length) || s.empty).map(s => {
+    const cols = keep(s.columns);
+    const n = cols.length;
+    const head = `<tr>${cols.map(c => `<th${c.width ? ` width="${c.width}"` : ''} bgcolor="${C.head}" align="left" style="${cellStyle({ bg: C.head, bold: true, color: C.muted, width: c.width })};font-size:12px;">${txt(esc(c.label), { color: C.muted, size: 12, bold: true })}</th>`).join('')}</tr>`;
+    const body = s.groups.filter(g => g.rows.length).map(g =>
+      (g.name ? `<tr><td colspan="${n}" bgcolor="${C.group}" style="background-color:${C.group};border:1px solid ${C.line};padding:6px 8px;font-family:${FONT};font-size:13px;line-height:18px;font-weight:bold;color:${C.ink};">${txt(esc(g.name), { bold: true })}${g.count === false ? '' : txt(`&nbsp;&nbsp;(${g.rows.length})`, { color: C.muted })}</td></tr>` : '')
+      + g.rows.map(r => `<tr>${cols.map(c => {
+        const t = TONE[r._tone?.[c.key]];
+        return td(br(r[c.key] ?? ''), { width: c.width, bold: c.bold || !!t, nowrap: c.nowrap, color: t ? t[0] : c.muted ? C.muted : C.ink, bg: t ? t[1] : null });
+      }).join('')}</tr>`).join('')).join('');
+    if (s.heading) lines.push(s.heading.toUpperCase(), '');
+    for (const g of s.groups.filter(x => x.rows.length)) {
+      if (g.name) lines.push(g.name, '-'.repeat(Math.min(60, g.name.length)));
+      for (const r of g.rows) {
+        const [first, ...rest] = cols.map(c => [c, String(r[c.key] ?? '').replace(/\s*\n\s*/g, ' ').trim()]).filter(([, v]) => v);
+        if (!first) continue;
+        lines.push(`• ${first[1]}${rest.length ? ` — ${rest.map(([c, v]) => (c.plainLabel === false ? v : `${c.label}: ${v}`)).join(' · ')}` : ''}`);
+      }
+      lines.push('');
+    }
+    const table = s.groups.some(g => g.rows.length)
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:980px;border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt;">${head}${body}</table>`
+      : small(s.empty);
+    return `${s.heading ? h(s.heading) : ''}${small(s.note)}${table}`;
+  });
+  if (outro) lines.push(outro);
+  const html = `<div style="font-family:${FONT};font-size:14px;line-height:20px;color:${C.ink};">${p(intro)}${bar}${parts.join('')}${outro ? `<p style="margin:12px 0 0 0;font-size:1px;line-height:1px;">&nbsp;</p>${p(outro)}` : ''}</div>`;
+  return { html, text: lines.join('\n').replace(/\n{3,}/g, '\n\n').trim() };
+}

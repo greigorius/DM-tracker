@@ -10,6 +10,7 @@ import { updateProgrammeItem, updateProgrammeProject } from './programme/sync.js
 import { applyItemProgramme, previewItemProgramme } from './programme/dates-write.js';
 import { issueBaseline } from './programme/baseline-write.js';
 import { getPositions, startPositions, decide, editLine } from './positions.js';
+import { getHours, startHours } from './hours.js';
 import { startAsk, getAsk } from './ask.js';
 
 export const writeRoutes = [
@@ -52,6 +53,8 @@ export const writeRoutes = [
   ['POST', /^\/api\/positions\/run\/?$/, ({ body }) => startPositions(body?.projectId)],
   ['POST', /^\/api\/positions\/decide\/?$/, ({ body }) => decide(body)],
   ['POST', /^\/api\/positions\/edit\/?$/, ({ body }) => editLine(body)],
+  ['GET', /^\/api\/hours\/?$/, ({ query }) => getHours(query.get('project'))],
+  ['POST', /^\/api\/hours\/refresh\/?$/, ({ body }) => startHours(body?.projectId, { full: !!body?.full })],
   ['POST', /^\/api\/ask\/?$/, ({ body }) => startAsk(body)],
   ['GET', /^\/api\/ask\/([0-9a-f-]{36})\/?$/, ({ params }) => getAsk(params[0])],
   // Interactive refresh: incremental only, short budget. Full rebuilds run in the background function.

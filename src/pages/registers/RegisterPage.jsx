@@ -179,6 +179,7 @@ function ColumnsPanel({ view, setView, fields, defaults }) {
 export function RegisterPage({
   id, title, subtitle, db, extraDbs = [], statusOf, statusTone, openStatuses, openLabel = 'Open only',
   fields: fieldsFn, defaultColumns, starterViews = [], projectOf, initialSort, defaultGroup = 'item', searchText, filename,
+  lead = null, // shown above the table (Finishes: the schedule / register switch)
 }) {
   const toast = useToast();
   const { data, isPending } = useSnapshots([db, 'tasks', 'projects', 'team', ...extraDbs]);
@@ -366,6 +367,7 @@ export function RegisterPage({
 
   return (
     <PageShell title={title} subtitle={subtitle} toolbar={toolbar}>
+      {lead}
       {panel === 'columns' && <ColumnsPanel view={view} setView={setView} fields={fields} defaults={defaultColumns} />}
       {panel === 'filter' && <FilterPanel view={view} setView={setView} fields={fields} fieldsByKey={fieldsByKey} all={all} ctx={ctx} />}
       {panel !== 'filter' && view.filters?.length > 0 && (

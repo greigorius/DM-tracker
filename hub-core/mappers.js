@@ -149,6 +149,11 @@ export const mappers = {
     programmeDriven: v(page, 'Programme-driven'),
     reissueReason: v(page, 'Reissue Reason'),
     reissueStage: v(page, 'Reissue Stage'),
+    // Hours (Reports › Time): allocation set by the DM; the rest are Notion formulas / roll-ups of Timesheets
+    hrs: {
+      allocation: v(page, 'Original Allocation (Hrs)'), spent: v(page, 'Actual Hrs Spent'), timesheet: v(page, 'Timesheet Hrs'),
+      remaining: v(page, 'Remaining Hrs'), required: v(page, 'Est. Hours Required'),
+    },
     sched: schedInputs(page),
     // Submission dates exactly as the Scheduling Tool stores them on the Tasks DB
     // (Adj = current forecast / reissue date, Plan = locked baseline). Read by the Timeline.
@@ -218,6 +223,7 @@ export const mappers = {
       requested: day(v(page, 'Change Request Date')),
       decision: day(v(page, 'Decision Date')),
       addedDays: v(page, 'Added Days'),
+      estHrs: v(page, 'Est Hrs'),
       pauseOverride: v(page, 'Pause Override'),
       meetingIds: ids(page, 'Meeting'),
     };

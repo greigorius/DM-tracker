@@ -1,5 +1,10 @@
-// Finishes: material and finish specifications, with sample approval state.
+// Registers › Finishes. Three views, switched at the top:
+//   By Finish Ref   the finishes schedule (EIT-TMJ-PP-XX-L-I-34100 layout): sections by material
+//   By Spec Ref     the same finishes listed under each spec ref they're used on
+//   Register        every Finishes record, with the register's columns, filters and saved views
+// The schedule views copy as an email table and export to Excel in the schedule's layout.
 import { RegisterPage } from './registers/RegisterPage.jsx';
+import { FinishesSchedule, FinishesViewSwitch, useFinishesView } from './finishes/FinishesSchedule.jsx';
 import { commonFields } from './registers/common.jsx';
 import { StatusPill } from '../components/ui/table.jsx';
 import { Badge } from '../components/ui/index.js';
@@ -41,8 +46,11 @@ const STARTERS = [
 ];
 
 export default function FinishesPage() {
+  const [view, setView] = useFinishesView();
+  if (view !== 'register') return <FinishesSchedule view={view} setView={setView} />;
   return (
     <RegisterPage
+      lead={<FinishesViewSwitch value={view} onChange={setView} />}
       id="finishes"
       title="Finishes"
       subtitle="Material and finish specifications"
