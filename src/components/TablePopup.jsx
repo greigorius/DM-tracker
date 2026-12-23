@@ -94,6 +94,11 @@ export function TablePopup({ sections, label, heading, subtitle, storeKey, extra
   );
 }
 
+// Widths are minimums, not fixed: short columns keep their size, and the spare width is shared
+// across the columns by how much text they hold (a fixed width left everything squeezed left,
+// with the last free-text column taking the rest). Free-text columns get a floor so they read.
+const colStyle = c => ({ minWidth: c.width || (c.nowrap ? undefined : 180) });
+
 /** The same sections drawn in the Hub's styles (the page body), so screen and email match. */
 export function SectionsView({ sections, show, onRow }) {
   const keep = cols => (show ? cols.filter(c => c.fixed || show.includes(c.key)) : cols);
@@ -110,10 +115,10 @@ export function SectionsView({ sections, show, onRow }) {
             {s.note && <p className="m-0 text-[12px] text-muted">{s.note}</p>}
             {s.groups.some(g => g.rows.length) ? (
               <div className="overflow-x-auto border border-line">
-                <table className="w-full border-collapse text-[13px]">
+                <table className="w-full border-collapse text-[13px]" style={{ tableLayout: 'auto' }}>
                   <thead>
                     <tr className="bg-surface-hi">
-                      {cols.map(c => <th key={c.key} style={c.width ? { width: c.width } : undefined} className="text-left font-mono text-[11px] uppercase tracking-[0.06em] text-muted font-normal px-2.5 py-2 border-b border-line">{c.label}</th>)}
+                      {cols.map(c => <th key={c.key} style={colStyle(c)} className="text-left font-mono text-[11px] uppercase tracking-[0.06em] text-muted font-normal px-2.5 py-2 border-b border-line">{c.label}</th>)}
                     </tr>
                   </thead>
                   <tbody>
