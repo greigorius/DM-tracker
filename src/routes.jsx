@@ -12,6 +12,9 @@ export const pages = {
   triage: lazyPage(() => import('./pages/brief/TriagePage.jsx')),
   inbox: lazyPage(() => import('./pages/items/InboxPage.jsx')),
   positions: lazyPage(() => import('./pages/brief/PositionsPage.jsx')),
+  projectSummary: lazyPage(() => import('./pages/reports/ProjectSummaryPage.jsx')),
+  agendas: lazyPage(() => import('./pages/reports/AgendasPage.jsx')),
+  time: lazyPage(() => import('./pages/reports/TimePage.jsx')),
   inboxTriage: lazyPage(() => import('./pages/brief/InboxTriagePage.jsx')),
   trackers: lazyPage(() => import('./pages/trackers/TrackersPage.jsx')),
   tasks: lazyPage(() => import('./pages/TasksPage.jsx')),
@@ -52,6 +55,9 @@ export function preloadRoute(path) {
   if (path === '/inbox') { layout(); pages.inboxTriage.preload().catch(() => {}); return; }
   if (path === '/inbox/position') { layout(); pages.positions.preload().catch(() => {}); return; }
   if (path === '/reports') { layout(); pages.brief.preload().catch(() => {}); return; }
+  if (path === '/reports/summary') { layout(); pages.projectSummary.preload().catch(() => {}); return; }
+  if (path === '/reports/agendas') { layout(); pages.agendas.preload().catch(() => {}); return; }
+  if (path === '/reports/time') { layout(); pages.time.preload().catch(() => {}); return; }
   const hit = ROUTES.find(([p]) => p === path);
   hit?.[1].preload?.().catch(() => {});
 }
